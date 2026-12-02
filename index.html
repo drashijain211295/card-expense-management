@@ -155,98 +155,208 @@
     <!-- ========================================================================= -->
     <section id="view-dashboard" class="space-y-6">
       
-      <!-- Settlement Alert / Net Status Banner with Advance Funds Action -->
-      <div id="settlementBanner" class="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-sky-50/80 via-white to-pink-50/80 border border-sky-200/80 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
-        <div class="flex items-start sm:items-center gap-3.5">
-          <div class="w-10 h-10 rounded-xl bg-sky-100 text-sky-600 border border-sky-200 flex items-center justify-center shrink-0">
-            <i data-lucide="arrow-left-right" class="w-5 h-5"></i>
+      <!-- Settlement Alert / Kitkat -> Rashu Bill Payment & Carryover Tracker -->
+      <div id="settlementBanner" class="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-sky-50/90 via-white to-pink-50/90 border border-sky-200/90 shadow-sm space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="flex items-start sm:items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-sky-100 text-sky-600 border border-sky-200 flex items-center justify-center shrink-0">
+              <i data-lucide="hand-coins" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-bold uppercase tracking-wider text-sky-800" id="settlementBannerTitle">Bill Settlement & Payment Tracker</span>
+                <span id="settlementMonthBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200">September 2026</span>
+              </div>
+              <p id="settlementSubText" class="text-xs text-slate-600 font-medium mt-0.5">Rashu pays card bill • Kitkat pays share to Rashu (unpaid balance carries forward to next month)</p>
+            </div>
           </div>
-          <div>
-            <span class="text-xs font-bold uppercase tracking-wider text-sky-700">Final Settlement & Advance Breakdown</span>
-            <h2 id="settlementMainText" class="text-base sm:text-lg font-bold text-slate-900 mt-0.5">Calculating settlement...</h2>
-            <p id="settlementSubText" class="text-xs text-slate-500 font-medium">Net Balance = (Share - Received Advance / Payments)</p>
+          <div class="flex items-center gap-2 flex-wrap shrink-0">
+            <button id="quickRecordAdvanceBtn" class="px-3.5 py-2 bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white rounded-xl shadow-md shadow-sky-600/20 transition flex items-center gap-1.5 active:scale-95">
+              <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+              <span id="quickRecordAdvanceBtnText">Add Payment (Kitkat Paid)</span>
+            </button>
+            <button id="viewAllPaymentsBtn" class="px-3.5 py-2 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 rounded-xl border border-slate-300 shadow-xs transition flex items-center gap-1.5">
+              <i data-lucide="history" class="w-3.5 h-3.5 text-slate-500"></i>
+              <span>All Payments</span>
+            </button>
           </div>
         </div>
-        <div class="flex items-center gap-2 flex-wrap">
-          <button id="quickRecordAdvanceBtn" class="px-3.5 py-2 bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white rounded-xl shadow-md shadow-sky-600/20 transition flex items-center gap-1.5">
-            <i data-lucide="hand-coins" class="w-3.5 h-3.5"></i>
-            <span>Record Received / Advance</span>
-          </button>
-          <button id="quickRecordPaymentBtn" class="px-3.5 py-2 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 rounded-xl border border-slate-300 shadow-xs transition">
-            All Payments
-          </button>
+
+        <!-- Clear 4-Step Breakdown (No Confusion) -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+          <!-- 1. Current Month Share (Card + UPI) -->
+          <div class="p-3 rounded-xl bg-white/95 border border-slate-200/90 shadow-2xs">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500" id="bannerShareTitle">This Month Share</div>
+            <div class="text-base sm:text-lg font-extrabold font-mono text-slate-900 mt-0.5" id="bannerMonthShare">₹0.00</div>
+            <div class="text-[10px] text-slate-500 font-medium mt-1 leading-tight" id="bannerMonthShareSub">Card: ₹0 + UPI: ₹0</div>
+          </div>
+
+          <!-- 2. Previous Month Carryover -->
+          <div class="p-3 rounded-xl bg-white/95 border border-slate-200/90 shadow-2xs" id="bannerCarryoverCard">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500" id="bannerCarryoverTitle">Prev Month Carryover</div>
+            <div class="text-base sm:text-lg font-extrabold font-mono text-slate-800 mt-0.5" id="bannerCarryoverVal">₹0.00</div>
+            <div class="text-[10px] text-slate-500 font-medium mt-1 leading-tight" id="bannerCarryoverLabel">No pending carryover</div>
+          </div>
+
+          <!-- 3. Paid So Far (Abhi Tak Diye) -->
+          <div class="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200/90 shadow-2xs">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-700" id="bannerPaidTitle">Paid So Far (Abhi Tak Diye)</div>
+            <div class="text-base sm:text-lg font-extrabold font-mono text-emerald-800 mt-0.5" id="bannerPaidVal">₹0.00</div>
+            <div class="text-[10px] text-emerald-700/90 font-medium mt-1 leading-tight" id="bannerPaidSub">0 payments this month</div>
+          </div>
+
+          <!-- 4. Remaining Due (Abhi Baki) -->
+          <div class="p-3 rounded-xl bg-sky-50/70 border border-sky-200/90 shadow-2xs" id="bannerRemainingCard">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-sky-800" id="bannerRemainingTitle">Remaining Due (Abhi Baki)</div>
+            <div class="text-base sm:text-lg font-extrabold font-mono text-sky-900 mt-0.5" id="bannerRemainingVal">₹0.00</div>
+            <div class="text-[10px] text-slate-600 font-medium mt-1 leading-tight" id="bannerRemainingSub">Total Payable ₹0 − Paid ₹0</div>
+          </div>
+        </div>
+
+        <!-- Progress Bar + Installment Pills + Auto-Carryover Clarity Note -->
+        <div class="space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span class="font-semibold text-slate-700" id="bannerProgressNote">Calculating status...</span>
+            <span class="font-mono font-bold text-sky-700" id="bannerProgressPct">0% paid</span>
+          </div>
+          <div class="w-full bg-slate-200/80 rounded-full h-2 overflow-hidden">
+            <div id="bannerProgressBar" class="bg-gradient-to-r from-sky-500 to-emerald-500 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <div id="bannerInstallmentsList" class="hidden flex-wrap items-center gap-1.5 pt-1 text-[10px]"></div>
         </div>
       </div>
 
       <!-- Top 4 Primary KPI Metrics -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
         
-        <!-- Card Statement Total (Excel Cell O5) -->
-        <div class="card-glass p-5 rounded-2xl border border-slate-200/80 flex flex-col justify-between shadow-xs">
-          <div class="flex items-center justify-between text-slate-500 mb-2">
-            <span class="text-xs font-semibold uppercase tracking-wider">Card Statement Total</span>
-            <div class="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
-              <i data-lucide="credit-card" class="w-4 h-4"></i>
+        <!-- 1. Grand Total Spend (Card + UPI Combined & Separate) -->
+        <div class="card-glass p-5 rounded-2xl border border-indigo-200/80 bg-gradient-to-b from-indigo-50/40 to-white flex flex-col justify-between shadow-xs">
+          <div>
+            <div class="flex items-center justify-between text-slate-500 mb-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-indigo-800">Total Spend (Card + UPI)</span>
+              <div class="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                <i data-lucide="layers" class="w-4 h-4"></i>
+              </div>
             </div>
+            <div class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-mono tracking-tight" id="dashCombinedTotal">₹0.00</div>
           </div>
-          <div class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-mono tracking-tight" id="dashStatementTotal">₹0.00</div>
-          <div class="mt-2 text-[11px] text-slate-500 flex items-center gap-1.5" id="dashStatementSubtext">
-            <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
-            <span>Net billed on 24th statement</span>
+          <div class="mt-3 pt-2.5 border-t border-slate-200/80 space-y-1.5 text-[11px]">
+            <div class="flex items-center justify-between">
+              <span class="inline-flex items-center gap-1.5 font-semibold text-sky-700">
+                <span class="w-2 h-2 rounded-full bg-sky-500"></span>Card Spend
+              </span>
+              <span class="font-mono font-bold text-slate-800" id="dashCombinedCardAmt">₹0.00</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="inline-flex items-center gap-1.5 font-semibold text-pink-700">
+                <span class="w-2 h-2 rounded-full bg-pink-500"></span>UPI Spend
+              </span>
+              <span class="font-mono font-bold text-slate-800" id="dashCombinedUpiAmt">₹0.00</span>
+            </div>
+            <div id="dashCombinedNonCardRow" class="hidden flex items-center justify-between text-[10px] text-amber-700">
+              <span class="inline-flex items-center gap-1.5 font-semibold">
+                <span class="w-2 h-2 rounded-full bg-amber-500"></span>Non-Card (Other)
+              </span>
+              <span class="font-mono font-bold" id="dashCombinedNonCardAmt">₹0.00</span>
+            </div>
           </div>
         </div>
 
-        <!-- Total Effective Spend (Excel Cell O4) -->
+        <!-- 2. Card Statement Total & Effective Card Spend -->
         <div class="card-glass p-5 rounded-2xl border border-slate-200/80 flex flex-col justify-between shadow-xs">
-          <div class="flex items-center justify-between text-slate-500 mb-2">
-            <span class="text-xs font-semibold uppercase tracking-wider">Effective Spend</span>
-            <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <div>
+            <div class="flex items-center justify-between text-slate-500 mb-2">
+              <span class="text-xs font-semibold uppercase tracking-wider">Card Statement Total</span>
+              <div class="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
+                <i data-lucide="credit-card" class="w-4 h-4"></i>
+              </div>
+            </div>
+            <div class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-mono tracking-tight" id="dashStatementTotal">₹0.00</div>
+            <div class="mt-1.5 text-[11px] text-slate-500 flex items-center gap-1.5" id="dashStatementSubtext">
+              <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
+              <span>Net billed on 24th statement</span>
             </div>
           </div>
-          <div class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-mono tracking-tight" id="dashEffectiveSpend">₹0.00</div>
-          <div class="mt-2 flex flex-wrap gap-1 text-[10px] font-semibold">
-            <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200" id="dashFuelWaiverBadge">-₹0 Fuel Waiver</span>
-            <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200" id="dashRefundBadge">-₹0 Refund</span>
+          <div class="mt-3 pt-2.5 border-t border-slate-200/80 space-y-1.5">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-600 font-semibold">Card Effective Spend</span>
+              <span class="font-mono font-bold text-emerald-700" id="dashEffectiveSpend">₹0.00</span>
+            </div>
+            <div class="flex flex-wrap gap-1 text-[10px] font-semibold">
+              <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200" id="dashFuelWaiverBadge">-₹0 Fuel Waiver</span>
+              <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200" id="dashRefundBadge">-₹0 Refund</span>
+            </div>
           </div>
         </div>
 
-        <!-- Person 1 Breakdown (Kitkat) with Advance/Payment deduction -->
+        <!-- 3. Person 1 Breakdown (Kitkat: Card + UPI + Carryover + Paid + Remaining) -->
         <div class="card-glass p-5 rounded-2xl border border-sky-200/90 flex flex-col justify-between bg-gradient-to-b from-sky-50/50 to-white shadow-xs">
-          <div class="flex items-center justify-between text-slate-500 mb-2">
-            <span class="text-xs font-bold uppercase tracking-wider text-sky-700" id="dashPerson1Label">Kitkat Share</span>
-            <div class="w-8 h-8 rounded-lg bg-sky-100 text-sky-600 flex items-center justify-center">
-              <i data-lucide="user" class="w-4 h-4"></i>
+          <div>
+            <div class="flex items-center justify-between text-slate-500 mb-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-sky-700" id="dashPerson1Label">Kitkat (Card + UPI)</span>
+              <div class="w-8 h-8 rounded-lg bg-sky-100 text-sky-600 flex items-center justify-center">
+                <i data-lucide="user" class="w-4 h-4"></i>
+              </div>
+            </div>
+            <div class="text-2xl sm:text-3xl font-extrabold text-sky-950 font-mono tracking-tight" id="dashPerson1Share">₹0.00</div>
+            <div class="mt-1.5 flex flex-wrap gap-1.5 text-[10px] font-semibold">
+              <span class="px-2 py-0.5 rounded-md bg-sky-100/80 text-sky-800 border border-sky-200/80 font-mono" id="dashPerson1CardShare">Card: ₹0.00</span>
+              <span class="px-2 py-0.5 rounded-md bg-pink-100/80 text-pink-800 border border-pink-200/80 font-mono" id="dashPerson1UpiShare">UPI: ₹0.00</span>
+              <span class="hidden px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 font-mono" id="dashPerson1NonCardBadge">Other: ₹0.00</span>
             </div>
           </div>
-          <div class="text-2xl sm:text-3xl font-extrabold text-sky-950 font-mono tracking-tight" id="dashPerson1Share">₹0.00</div>
-          <div class="mt-2 space-y-1 text-[11px]">
-            <div class="flex justify-between text-slate-500">
-              <span>Received / Advance: <b class="text-emerald-700" id="dashPerson1Paid">₹0.00</b></span>
+          <div class="mt-3 pt-2 border-t border-slate-200/80 space-y-1 text-[11px]">
+            <div id="dashPerson1CarryoverRow" class="hidden flex justify-between text-amber-700 font-semibold">
+              <span id="dashPerson1CarryoverLabel">Prev Due:</span>
+              <span class="font-mono" id="dashPerson1Carryover">+₹0.00</span>
             </div>
-            <div class="flex justify-between text-slate-700 font-semibold pt-1 border-t border-slate-200">
-              <span>Final Due:</span>
-              <span class="font-mono text-sky-700 text-xs font-bold" id="dashPerson1Balance">₹0.00</span>
+            <div class="flex justify-between text-slate-600 font-semibold">
+              <span>Total Payable:</span>
+              <span class="font-mono text-slate-900" id="dashPerson1TotalPayable">₹0.00</span>
+            </div>
+            <div class="flex justify-between text-slate-500">
+              <span>Paid So Far:</span>
+              <b class="font-mono text-emerald-700" id="dashPerson1Paid">₹0.00</b>
+            </div>
+            <div class="flex justify-between text-slate-700 font-bold pt-1 border-t border-slate-200">
+              <span id="dashPerson1BalanceLabel">Remaining Due:</span>
+              <span class="font-mono text-sky-700 text-xs" id="dashPerson1Balance">₹0.00</span>
             </div>
           </div>
         </div>
 
-        <!-- Person 2 Breakdown (Rashu) with Advance/Payment deduction -->
+        <!-- 4. Person 2 Breakdown (Rashu: Card + UPI + Share Status) -->
         <div class="card-glass p-5 rounded-2xl border border-pink-200/90 flex flex-col justify-between bg-gradient-to-b from-pink-50/50 to-white shadow-xs">
-          <div class="flex items-center justify-between text-slate-500 mb-2">
-            <span class="text-xs font-bold uppercase tracking-wider text-pink-700" id="dashPerson2Label">Rashu Share</span>
-            <div class="w-8 h-8 rounded-lg bg-pink-100 text-pink-600 flex items-center justify-center">
-              <i data-lucide="user-check" class="w-4 h-4"></i>
+          <div>
+            <div class="flex items-center justify-between text-slate-500 mb-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-pink-700" id="dashPerson2Label">Rashu (Card + UPI)</span>
+              <div class="w-8 h-8 rounded-lg bg-pink-100 text-pink-600 flex items-center justify-center">
+                <i data-lucide="user-check" class="w-4 h-4"></i>
+              </div>
+            </div>
+            <div class="text-2xl sm:text-3xl font-extrabold text-pink-950 font-mono tracking-tight" id="dashPerson2Share">₹0.00</div>
+            <div class="mt-1.5 flex flex-wrap gap-1.5 text-[10px] font-semibold">
+              <span class="px-2 py-0.5 rounded-md bg-sky-100/80 text-sky-800 border border-sky-200/80 font-mono" id="dashPerson2CardShare">Card: ₹0.00</span>
+              <span class="px-2 py-0.5 rounded-md bg-pink-100/80 text-pink-800 border border-pink-200/80 font-mono" id="dashPerson2UpiShare">UPI: ₹0.00</span>
+              <span class="hidden px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 font-mono" id="dashPerson2NonCardBadge">Other: ₹0.00</span>
             </div>
           </div>
-          <div class="text-2xl sm:text-3xl font-extrabold text-pink-950 font-mono tracking-tight" id="dashPerson2Share">₹0.00</div>
-          <div class="mt-2 space-y-1 text-[11px]">
-            <div class="flex justify-between text-slate-500">
-              <span>Received / Advance: <b class="text-emerald-700" id="dashPerson2Paid">₹0.00</b></span>
+          <div class="mt-3 pt-2 border-t border-slate-200/80 space-y-1 text-[11px]">
+            <div id="dashPerson2CarryoverRow" class="hidden flex justify-between text-amber-700 font-semibold">
+              <span id="dashPerson2CarryoverLabel">Prev Due:</span>
+              <span class="font-mono" id="dashPerson2Carryover">+₹0.00</span>
             </div>
-            <div class="flex justify-between text-slate-700 font-semibold pt-1 border-t border-slate-200">
-              <span>Final Due:</span>
-              <span class="font-mono text-pink-700 text-xs font-bold" id="dashPerson2Balance">₹0.00</span>
+            <div id="dashPerson2TotalPayableRow" class="hidden flex justify-between text-slate-600 font-semibold">
+              <span>Total Payable:</span>
+              <span class="font-mono text-slate-900" id="dashPerson2TotalPayable">₹0.00</span>
+            </div>
+            <div class="flex justify-between text-slate-500">
+              <span>Paid / Logged:</span>
+              <b class="font-mono text-emerald-700" id="dashPerson2Paid">₹0.00</b>
+            </div>
+            <div class="flex justify-between text-slate-700 font-bold pt-1 border-t border-slate-200">
+              <span id="dashPerson2BalanceLabel">Self Share Net:</span>
+              <span class="font-mono text-pink-700 text-xs" id="dashPerson2Balance">₹0.00</span>
             </div>
           </div>
         </div>
@@ -723,22 +833,49 @@
       
       <!-- Payments Summary Cards -->
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
-        <div class="card-glass p-5 rounded-2xl border border-sky-200/90 bg-gradient-to-b from-sky-50/50 to-white shadow-xs">
-          <div class="text-xs font-bold uppercase tracking-wider text-sky-700" id="payPerson1Label">Kitkat Contributions</div>
-          <div class="text-2xl font-extrabold font-mono text-sky-950 mt-1" id="payPerson1Total">₹0.00</div>
-          <p class="text-[11px] text-slate-500 mt-1" id="payPerson1Notes">Advance / Share settlements recorded</p>
+        <div class="card-glass p-5 rounded-2xl border border-sky-200/90 bg-gradient-to-b from-sky-50/50 to-white shadow-xs flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-xs font-bold uppercase tracking-wider text-sky-700" id="payPerson1Label">Kitkat Paid So Far</div>
+              <span id="payPerson1StatusBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200">0% paid</span>
+            </div>
+            <div class="text-2xl font-extrabold font-mono text-sky-950 mt-1" id="payPerson1Total">₹0.00</div>
+            <p class="text-[11px] text-slate-500 mt-1" id="payPerson1Notes">Advance / Share settlements recorded</p>
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-slate-200/80 space-y-1 text-[11px]">
+            <div class="flex justify-between text-slate-600">
+              <span>Total Payable (Share + Carryover):</span>
+              <span class="font-mono font-bold text-slate-900" id="payPerson1Payable">₹0.00</span>
+            </div>
+            <div class="flex justify-between text-slate-700 font-bold">
+              <span id="payPerson1RemainingLabel">Remaining Due (Baki):</span>
+              <span class="font-mono text-sky-700" id="payPerson1Remaining">₹0.00</span>
+            </div>
+            <div class="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden mt-1">
+              <div id="payPerson1ProgressBar" class="bg-gradient-to-r from-sky-500 to-emerald-500 h-1.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
         </div>
 
-        <div class="card-glass p-5 rounded-2xl border border-pink-200/90 bg-gradient-to-b from-pink-50/50 to-white shadow-xs">
-          <div class="text-xs font-bold uppercase tracking-wider text-pink-700" id="payPerson2Label">Rashu Contributions</div>
-          <div class="text-2xl font-extrabold font-mono text-pink-950 mt-1" id="payPerson2Total">₹0.00</div>
-          <p class="text-[11px] text-slate-500 mt-1" id="payPerson2Notes">Advance / Share settlements recorded</p>
+        <div class="card-glass p-5 rounded-2xl border border-pink-200/90 bg-gradient-to-b from-pink-50/50 to-white shadow-xs flex flex-col justify-between">
+          <div>
+            <div class="text-xs font-bold uppercase tracking-wider text-pink-700" id="payPerson2Label">Rashu Contributions</div>
+            <div class="text-2xl font-extrabold font-mono text-pink-950 mt-1" id="payPerson2Total">₹0.00</div>
+            <p class="text-[11px] text-slate-500 mt-1" id="payPerson2Notes">Advance / Share settlements recorded</p>
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-slate-200/80 space-y-1 text-[11px]">
+            <div class="flex justify-between text-slate-600">
+              <span>Month Share (Card + UPI):</span>
+              <span class="font-mono font-bold text-slate-900" id="payPerson2Share">₹0.00</span>
+            </div>
+          </div>
         </div>
 
         <div class="card-glass p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col justify-between">
           <div>
             <div class="text-xs font-bold uppercase tracking-wider text-emerald-800">Total Payments & Advance Managed</div>
             <div class="text-2xl font-extrabold font-mono text-slate-900 mt-1" id="payGrandTotal">₹0.00</div>
+            <p class="text-[11px] text-slate-500 mt-1" id="payCarryoverInfo">Unpaid balance carries forward automatically to next month.</p>
           </div>
           <button id="openRecordPaymentModalBtn" class="mt-3 w-full py-2 bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white rounded-xl shadow-md shadow-sky-600/20 transition">
             + Record Advance / Payment
@@ -871,6 +1008,29 @@
 
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
               <span class="font-semibold text-slate-800">💡 Due Date Rule:</span> UPI spends on or before the Card Due Day settle in that month; spends after that day roll over to the next month's settlement.
+            </div>
+
+            <!-- Carryover & Bill Settlement Rules -->
+            <div class="p-3.5 rounded-xl bg-sky-50/60 border border-sky-200/80 space-y-2.5">
+              <div class="text-xs font-bold text-sky-900 flex items-center gap-1.5">
+                <i data-lucide="corner-down-right" class="w-3.5 h-3.5 text-sky-600"></i>
+                <span>Month-to-Month Balance Carryover</span>
+              </div>
+              <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input type="checkbox" id="settingsCarryoverPerson1" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500" checked />
+                <span>Carry unpaid / advance balance to next month for <b id="settingsCarryoverP1Name">Kitkat</b></span>
+              </label>
+              <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input type="checkbox" id="settingsCarryoverPerson2" class="rounded border-slate-300 text-pink-600 focus:ring-pink-500" />
+                <span>Carry unpaid / advance balance to next month for <b id="settingsCarryoverP2Name">Rashu</b> (off if bill payer)</span>
+              </label>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 uppercase tracking-wider mb-1">Carryover Start Month (Optional)</label>
+                <select id="settingsCarryoverStartMonth" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-sky-500 shadow-xs">
+                  <option value="">All Months (From Beginning)</option>
+                </select>
+                <p class="text-[10px] text-slate-500 mt-1">If older months were settled offline, pick the month you want carryover tracking to start from.</p>
+              </div>
             </div>
 
             <button type="submit" class="px-5 py-2.5 bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white rounded-xl shadow-md shadow-sky-600/20 transition">
@@ -1339,11 +1499,11 @@
       
       <div class="flex items-center justify-between pb-4 border-b border-slate-200 shrink-0">
         <div>
-          <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <h3 class="text-base font-bold text-slate-900 flex items-center gap-2" id="paymentModalTitle">
             <i data-lucide="hand-coins" class="w-5 h-5 text-sky-600"></i>
             Record Payment / Advance Received
           </h3>
-          <p class="text-[11px] text-slate-500">Manage advance funds (e.g. ₹10,000 from Person A) to factor into final billing.</p>
+          <p class="text-[11px] text-slate-500">Log partial or full payments for a month; unpaid balance automatically carries to next month.</p>
         </div>
         <button id="closePaymentModalBtn" class="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition">
           <i data-lucide="x" class="w-5 h-5"></i>
@@ -1351,6 +1511,7 @@
       </div>
 
       <form id="paymentForm" class="mt-4 space-y-4 modal-body overflow-y-auto flex-1 pr-1 w-full max-w-full">
+        <input type="hidden" id="editPaymentId" />
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="min-w-0">
             <label class="block text-[11px] font-semibold text-slate-600 uppercase tracking-wider mb-1">Month Cycle</label>
@@ -1363,6 +1524,31 @@
             <label class="block text-[11px] font-semibold text-slate-600 uppercase tracking-wider mb-1">Payment Date</label>
             <input type="date" id="payDateInput" required class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-sky-500 shadow-xs" />
           </div>
+        </div>
+
+        <!-- Live Month Payable / Paid So Far / Remaining Balance Box -->
+        <div id="paymentModalBalanceBox" class="p-3 rounded-xl bg-sky-50/70 border border-sky-200/90 text-[11px] space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-sky-900" id="payModalStatusHeader">Kitkat • Month Status</span>
+            <button type="button" id="fillRemainingPaymentBtn" class="px-2 py-0.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-bold transition shadow-2xs">
+              Fill Remaining
+            </button>
+          </div>
+          <div class="grid grid-cols-3 gap-2 pt-1 border-t border-sky-200/70">
+            <div>
+              <div class="text-[10px] text-slate-500">Total Payable</div>
+              <div class="font-mono font-bold text-slate-900" id="payModalTotalPayable">₹0.00</div>
+            </div>
+            <div>
+              <div class="text-[10px] text-emerald-700">Abhi Tak Diye</div>
+              <div class="font-mono font-bold text-emerald-700" id="payModalPaidSoFar">₹0.00</div>
+            </div>
+            <div>
+              <div class="text-[10px] text-sky-700">Abhi Baki</div>
+              <div class="font-mono font-bold text-sky-800" id="payModalRemaining">₹0.00</div>
+            </div>
+          </div>
+          <div id="payModalCarryoverHint" class="hidden text-[10px] text-amber-700 font-medium"></div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">

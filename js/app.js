@@ -435,6 +435,16 @@ function populateMonthDropdown() {
     payMonthInput.innerHTML = formOptionsHTML;
     payMonthInput.value = appState.currentMonth === "ALL" ? months[0] : appState.currentMonth;
   }
+
+  const startMonthSelect = document.getElementById("settingsCarryoverStartMonth");
+  if (startMonthSelect) {
+    const curStart = appState.settings.carryoverStartMonth || "";
+    const ascMonths = typeof ExpenseCalculator !== 'undefined' && ExpenseCalculator.sortMonthsChronologically
+      ? ExpenseCalculator.sortMonthsChronologically(months, false)
+      : months;
+    startMonthSelect.innerHTML = `<option value="">All Months (From Beginning)</option>` + ascMonths.map(m => `<option value="${m}">${m}</option>`).join("");
+    startMonthSelect.value = curStart;
+  }
 }
 
 function populateCategoryDropdowns() {
@@ -500,36 +510,85 @@ function updateHeaderLabels() {
 
   const dashP1Label = document.getElementById("dashPerson1Label");
   const dashP2Label = document.getElementById("dashPerson2Label");
-  if (dashP1Label) dashP1Label.innerText = `${p1} Share`;
-  if (dashP2Label) dashP2Label.innerText = `${p2} Share`;
+  if (dashP1Label) dashP1Label.innerText = `${p1} (Card + UPI)`;
+  if (dashP2Label) dashP2Label.innerText = `${p2} (Card + UPI)`;
+
+  const advBtnText = document.getElementById("quickRecordAdvanceBtnText");
+  if (advBtnText) advBtnText.innerText = `Add Payment (${p1} Paid)`;
+
+  const coP1 = document.getElementById("settingsCarryoverP1Name");
+  const coP2 = document.getElementById("settingsCarryoverP2Name");
+  if (coP1) coP1.innerText = p1;
+  if (coP2) coP2.innerText = p2;
+}
+
+function formatINR(val) {
+  return (parseFloat(val) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function formatShortMonth(monthStr) {
+  if (!monthStr || monthStr === "ALL") return "All Months";
+  const parts = String(monthStr).trim().split(/\s+/);
+  return parts.length >= 2 ? `${parts[0].slice(0, 3)} ${parts[1]}` : monthStr;
 }
 
 // =============================================================================
 // DASHBOARD VIEW
 // =============================================================================
 function renderDashboardView() {
-  const settlement = ExpenseCalculator.calculateCombinedSettlement(appState.expenses, appState.upiExpenses, appState.payments, appState.currentMonth, appState.settings);
+  const settlement = ExpenseCalculator.calculateSettlementWithCarryover(
+    appState.expenses,
+    appState.upiExpenses,
+    appState.payments,
+    appState.currentMonth,
+    appState.settings,
+    appState.months
+  );
   const summary = settlement.card;
   const upi = settlement.upi;
   const cur = appState.settings.currencySymbol || "₹";
+  const p1 = settlement.person1Name;
+  const p2 = settlement.person2Name;
+  const isAllMonths = appState.currentMonth === "ALL";
+  const shortMonth = formatShortMonth(appState.currentMonth);
 
-  document.getElementById("dashStatementTotal").innerText = `${cur}${summary.cardStatementTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  
+  // 1. Combined Total Card (Card + UPI + Separate Breakdown)
+  const combinedTotalEl = document.getElementById("dashCombinedTotal");
+  const combinedCardEl = document.getElementById("dashCombinedCardAmt");
+  const combinedUpiEl = document.getElementById("dashCombinedUpiAmt");
+  const combinedNonCardRow = document.getElementById("dashCombinedNonCardRow");
+  const combinedNonCardAmt = document.getElementById("dashCombinedNonCardAmt");
+
+  if (combinedTotalEl) combinedTotalEl.innerText = `${cur}${formatINR(settlement.grandCombinedSpend)}`;
+  if (combinedCardEl) combinedCardEl.innerText = `${cur}${formatINR(summary.cardEffectiveSpend)}`;
+  if (combinedUpiEl) combinedUpiEl.innerText = `${cur}${formatINR(upi.totalUpiSpend)}`;
+  if (combinedNonCardRow && combinedNonCardAmt) {
+    if (summary.nonCardTotalSpend > 0) {
+      combinedNonCardRow.classList.remove("hidden");
+      combinedNonCardAmt.innerText = `${cur}${formatINR(summary.nonCardTotalSpend)}`;
+    } else {
+      combinedNonCardRow.classList.add("hidden");
+    }
+  }
+
+  // 2. Card Statement Total & Effective Card Spend
+  document.getElementById("dashStatementTotal").innerText = `${cur}${formatINR(summary.cardStatementTotal)}`;
+
   const stmtSub = document.getElementById("dashStatementSubtext");
   if (stmtSub) {
     if (summary.cardFuelWaiverTotal > 0 || summary.cardRefundOnCardTotal > 0) {
       const parts = [];
       if (summary.cardFuelWaiverTotal > 0) parts.push(`-${cur}${summary.cardFuelWaiverTotal.toFixed(2)} waiver`);
       if (summary.cardRefundOnCardTotal > 0) parts.push(`-${cur}${summary.cardRefundOnCardTotal.toFixed(2)} card refund`);
-      stmtSub.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span><span>Net Billed (${cur}${summary.cardStatementGross.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} debits ${parts.join(' ')})</span>`;
+      stmtSub.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span><span>Net Billed (${cur}${formatINR(summary.cardStatementGross)} debits ${parts.join(' ')})</span>`;
     } else {
       stmtSub.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span><span>Net billed on 24th statement</span>`;
     }
   }
 
-  document.getElementById("dashEffectiveSpend").innerText = `${cur}${summary.cardEffectiveSpend.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  document.getElementById("dashEffectiveSpend").innerText = `${cur}${formatINR(summary.cardEffectiveSpend)}`;
   document.getElementById("dashFuelWaiverBadge").innerText = `-${cur}${summary.cardFuelWaiverTotal.toFixed(2)} Fuel Waiver`;
-  
+
   let refundLabel = `-${cur}${summary.cardRefundTotal.toFixed(2)} Refund`;
   if (summary.cardRefundCashTotal > 0 && summary.cardRefundOnCardTotal > 0) {
     refundLabel = `-${cur}${summary.cardRefundTotal.toFixed(2)} Refund (${cur}${summary.cardRefundOnCardTotal.toFixed(0)} Card + ${cur}${summary.cardRefundCashTotal.toFixed(0)} Cash)`;
@@ -538,26 +597,128 @@ function renderDashboardView() {
   }
   document.getElementById("dashRefundBadge").innerText = refundLabel;
 
-  document.getElementById("dashPerson1Share").innerText = `${cur}${summary.person1TotalExpenseShare.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  document.getElementById("dashPerson1Paid").innerText = `${cur}${summary.person1Paid.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  document.getElementById("dashPerson1Balance").innerText = `${cur}${summary.person1Balance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  // 3. Person 1 (Kitkat) Card: Combined Share + Card/UPI Separate + Carryover + Paid + Remaining
+  document.getElementById("dashPerson1Share").innerText = `${cur}${formatINR(settlement.person1CombinedShare)}`;
+  const p1CardBadge = document.getElementById("dashPerson1CardShare");
+  const p1UpiBadge = document.getElementById("dashPerson1UpiShare");
+  const p1NonCardBadge = document.getElementById("dashPerson1NonCardBadge");
+  if (p1CardBadge) p1CardBadge.innerText = `Card: ${cur}${formatINR(summary.person1CardShare)}`;
+  if (p1UpiBadge) p1UpiBadge.innerText = `UPI: ${cur}${formatINR(upi.person1UpiShare)}`;
+  if (p1NonCardBadge) {
+    if (summary.person1NonCardShare > 0) {
+      p1NonCardBadge.classList.remove("hidden");
+      p1NonCardBadge.innerText = `Other: ${cur}${formatINR(summary.person1NonCardShare)}`;
+    } else {
+      p1NonCardBadge.classList.add("hidden");
+    }
+  }
 
-  document.getElementById("dashPerson2Share").innerText = `${cur}${summary.person2TotalExpenseShare.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  document.getElementById("dashPerson2Paid").innerText = `${cur}${summary.person2Paid.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  document.getElementById("dashPerson2Balance").innerText = `${cur}${summary.person2Balance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const p1CarryRow = document.getElementById("dashPerson1CarryoverRow");
+  const p1CarryLabel = document.getElementById("dashPerson1CarryoverLabel");
+  const p1CarryVal = document.getElementById("dashPerson1Carryover");
+  const p1PrevShort = settlement.person1CarryoverSourceMonth ? formatShortMonth(settlement.person1CarryoverSourceMonth) : "Prev";
+  if (p1CarryRow && p1CarryLabel && p1CarryVal) {
+    if (settlement.person1Carryover > 0) {
+      p1CarryRow.classList.remove("hidden");
+      p1CarryRow.className = "flex justify-between text-amber-700 font-semibold";
+      p1CarryLabel.innerText = `Prev Due (${p1PrevShort}):`;
+      p1CarryVal.innerText = `+${cur}${formatINR(settlement.person1Carryover)}`;
+    } else if (settlement.person1Carryover < 0) {
+      p1CarryRow.classList.remove("hidden");
+      p1CarryRow.className = "flex justify-between text-emerald-700 font-semibold";
+      p1CarryLabel.innerText = `Prev Advance (${p1PrevShort}):`;
+      p1CarryVal.innerText = `-${cur}${formatINR(Math.abs(settlement.person1Carryover))}`;
+    } else {
+      p1CarryRow.classList.add("hidden");
+    }
+  }
 
-  document.getElementById("dashSelectedMonthBadge").innerText = appState.currentMonth;
+  const p1PayableEl = document.getElementById("dashPerson1TotalPayable");
+  if (p1PayableEl) p1PayableEl.innerText = `${cur}${formatINR(settlement.person1TotalPayable)}`;
+  document.getElementById("dashPerson1Paid").innerText = `${cur}${formatINR(settlement.person1Paid)}`;
+
+  const p1BalLabel = document.getElementById("dashPerson1BalanceLabel");
+  const p1BalEl = document.getElementById("dashPerson1Balance");
+  if (settlement.person1RemainingDue > 0) {
+    if (p1BalLabel) p1BalLabel.innerText = "Remaining Due:";
+    p1BalEl.className = "font-mono text-sky-700 text-xs font-bold";
+    p1BalEl.innerText = `${cur}${formatINR(settlement.person1RemainingDue)}`;
+  } else if (settlement.person1RemainingDue < 0) {
+    if (p1BalLabel) p1BalLabel.innerText = "Advance Credit:";
+    p1BalEl.className = "font-mono text-emerald-700 text-xs font-bold";
+    p1BalEl.innerText = `${cur}${formatINR(Math.abs(settlement.person1RemainingDue))}`;
+  } else {
+    if (p1BalLabel) p1BalLabel.innerText = "Remaining Due:";
+    p1BalEl.className = "font-mono text-emerald-700 text-xs font-bold";
+    p1BalEl.innerText = `${cur}0.00 ✓`;
+  }
+
+  // 4. Person 2 (Rashu) Card: Combined Share + Card/UPI Separate + Share Status
+  document.getElementById("dashPerson2Share").innerText = `${cur}${formatINR(settlement.person2CombinedShare)}`;
+  const p2CardBadge = document.getElementById("dashPerson2CardShare");
+  const p2UpiBadge = document.getElementById("dashPerson2UpiShare");
+  const p2NonCardBadge = document.getElementById("dashPerson2NonCardBadge");
+  if (p2CardBadge) p2CardBadge.innerText = `Card: ${cur}${formatINR(summary.person2CardShare)}`;
+  if (p2UpiBadge) p2UpiBadge.innerText = `UPI: ${cur}${formatINR(upi.person2UpiShare)}`;
+  if (p2NonCardBadge) {
+    if (summary.person2NonCardShare > 0) {
+      p2NonCardBadge.classList.remove("hidden");
+      p2NonCardBadge.innerText = `Other: ${cur}${formatINR(summary.person2NonCardShare)}`;
+    } else {
+      p2NonCardBadge.classList.add("hidden");
+    }
+  }
+
+  const p2CarryRow = document.getElementById("dashPerson2CarryoverRow");
+  const p2CarryLabel = document.getElementById("dashPerson2CarryoverLabel");
+  const p2CarryVal = document.getElementById("dashPerson2Carryover");
+  const p2PayableRow = document.getElementById("dashPerson2TotalPayableRow");
+  const p2PayableEl = document.getElementById("dashPerson2TotalPayable");
+  const p2PrevShort = settlement.person2CarryoverSourceMonth ? formatShortMonth(settlement.person2CarryoverSourceMonth) : "Prev";
+
+  if (settlement.carryoverPerson2Enabled && settlement.person2Carryover !== 0 && p2CarryRow && p2CarryLabel && p2CarryVal) {
+    p2CarryRow.classList.remove("hidden");
+    if (settlement.person2Carryover > 0) {
+      p2CarryRow.className = "flex justify-between text-amber-700 font-semibold";
+      p2CarryLabel.innerText = `Prev Due (${p2PrevShort}):`;
+      p2CarryVal.innerText = `+${cur}${formatINR(settlement.person2Carryover)}`;
+    } else {
+      p2CarryRow.className = "flex justify-between text-emerald-700 font-semibold";
+      p2CarryLabel.innerText = `Prev Advance (${p2PrevShort}):`;
+      p2CarryVal.innerText = `-${cur}${formatINR(Math.abs(settlement.person2Carryover))}`;
+    }
+    if (p2PayableRow && p2PayableEl) {
+      p2PayableRow.classList.remove("hidden");
+      p2PayableEl.innerText = `${cur}${formatINR(settlement.person2TotalPayable)}`;
+    }
+  } else {
+    if (p2CarryRow) p2CarryRow.classList.add("hidden");
+    if (p2PayableRow) p2PayableRow.classList.add("hidden");
+  }
+
+  document.getElementById("dashPerson2Paid").innerText = `${cur}${formatINR(settlement.person2Paid)}`;
+  const p2BalLabel = document.getElementById("dashPerson2BalanceLabel");
+  const p2BalEl = document.getElementById("dashPerson2Balance");
+  if (settlement.carryoverPerson2Enabled) {
+    if (p2BalLabel) p2BalLabel.innerText = settlement.person2RemainingDue < 0 ? "Advance Credit:" : "Remaining Due:";
+    p2BalEl.innerText = `${cur}${formatINR(Math.abs(settlement.person2RemainingDue))}`;
+  } else {
+    if (p2BalLabel) p2BalLabel.innerText = "Self Share (Bill Payer):";
+    p2BalEl.innerText = `${cur}${formatINR(settlement.person2RemainingDue)}`;
+  }
+
+  document.getElementById("dashSelectedMonthBadge").innerText = isAllMonths ? "All Months Combined" : appState.currentMonth;
 
   // Cycle Reconciled Counter Progress & Dates
   const cycleDates = ExpenseCalculator.getCycleDates(appState.currentMonth, appState.settings);
   const cycleDatesLabel = document.getElementById("dashCycleDatesLabel");
-  const cycleStatusBadge = document.getElementById("dashCycleStatusBadge");
-
   if (cycleDates && cycleDatesLabel) {
     cycleDatesLabel.innerText = `Statement: ${cycleDates.formattedStmtDate} | Card Due: ${cycleDates.formattedDueDate}`;
+  } else if (cycleDatesLabel && isAllMonths) {
+    cycleDatesLabel.innerText = `Statement: 24th of each month | Combined View`;
   }
 
-  const monthTxs = appState.expenses.filter(e => e.month === appState.currentMonth);
+  const monthTxs = isAllMonths ? appState.expenses : appState.expenses.filter(e => e.month === appState.currentMonth);
   const cardTxs = monthTxs.filter(e => (e.paymentType || "Card").toLowerCase() !== "non-card");
   const reconciledCardTxs = cardTxs.filter(e => (parseFloat(e.statementAmount) || 0) > 0);
 
@@ -571,30 +732,155 @@ function renderDashboardView() {
     barEl.style.width = `${pct}%`;
   }
 
-  // Settlement Banner Text (Exact Excel math: Share - Advance = Net Due)
-  const p1 = summary.person1Name;
-  const p2 = summary.person2Name;
-  let bannerMain = "";
-  let bannerSub = "";
+  // 5. Top Settlement & Partial Payment Tracker Banner (Kitkat -> Rashu)
+  const monthBadgeEl = document.getElementById("settlementMonthBadge");
+  const bannerTitleEl = document.getElementById("settlementBannerTitle");
+  const bannerSubEl = document.getElementById("settlementSubText");
+  const shareTitleEl = document.getElementById("bannerShareTitle");
+  const shareValEl = document.getElementById("bannerMonthShare");
+  const shareSubEl = document.getElementById("bannerMonthShareSub");
+  const carryCardEl = document.getElementById("bannerCarryoverCard");
+  const carryTitleEl = document.getElementById("bannerCarryoverTitle");
+  const carryValEl = document.getElementById("bannerCarryoverVal");
+  const carryLabelEl = document.getElementById("bannerCarryoverLabel");
+  const paidTitleEl = document.getElementById("bannerPaidTitle");
+  const paidValEl = document.getElementById("bannerPaidVal");
+  const paidSubEl = document.getElementById("bannerPaidSub");
+  const remCardEl = document.getElementById("bannerRemainingCard");
+  const remTitleEl = document.getElementById("bannerRemainingTitle");
+  const remValEl = document.getElementById("bannerRemainingVal");
+  const remSubEl = document.getElementById("bannerRemainingSub");
+  const progBarEl = document.getElementById("bannerProgressBar");
+  const progPctEl = document.getElementById("bannerProgressPct");
+  const progNoteEl = document.getElementById("bannerProgressNote");
+  const instListEl = document.getElementById("bannerInstallmentsList");
 
-  if (summary.person1Paid > 0 || summary.person2Paid > 0) {
-    const p1Part = summary.person1Paid > 0 
-      ? `${p1}: ${cur}${summary.person1Balance.toFixed(2)} (Share ${cur}${summary.person1TotalExpenseShare.toFixed(2)} - Adv ${cur}${summary.person1Paid.toFixed(2)})`
-      : `${p1}: ${cur}${summary.person1Balance.toFixed(2)} (Share ${cur}${summary.person1TotalExpenseShare.toFixed(2)})`;
-
-    const p2Part = summary.person2Paid > 0
-      ? `${p2}: ${cur}${summary.person2Balance.toFixed(2)} (Share ${cur}${summary.person2TotalExpenseShare.toFixed(2)} - Adv ${cur}${summary.person2Paid.toFixed(2)})`
-      : `${p2}: ${cur}${summary.person2Balance.toFixed(2)} (Share ${cur}${summary.person2TotalExpenseShare.toFixed(2)})`;
-
-    bannerMain = `${p1Part} | ${p2Part}`;
-    bannerSub = `Advance funds & payments are automatically subtracted from gross shares to compute the final net settlement balance.`;
-  } else {
-    bannerMain = `${p1} owes ${cur}${summary.person1Balance.toFixed(2)} | ${p2} owes ${cur}${summary.person2Balance.toFixed(2)}`;
-    bannerSub = `No advance/payments recorded yet for this cycle. Click "Record Received / Advance" to factor in pre-payments.`;
+  if (monthBadgeEl) monthBadgeEl.innerText = isAllMonths ? "All Months" : appState.currentMonth;
+  if (bannerTitleEl) bannerTitleEl.innerText = `${p1} → ${p2} Bill Settlement Tracker`;
+  if (bannerSubEl) {
+    bannerSubEl.innerText = `${p2} pays bill • ${p1} pays share to ${p2} (unpaid balance carries forward to next month)`;
   }
 
-  document.getElementById("settlementMainText").innerText = bannerMain;
-  document.getElementById("settlementSubText").innerText = bannerSub;
+  if (shareTitleEl) shareTitleEl.innerText = isAllMonths ? `${p1}'s Total Share` : `${p1}'s ${shortMonth} Share`;
+  if (shareValEl) shareValEl.innerText = `${cur}${formatINR(settlement.person1CombinedShare)}`;
+  if (shareSubEl) {
+    const parts = [`Card: ${cur}${formatINR(summary.person1CardShare)}`, `UPI: ${cur}${formatINR(upi.person1UpiShare)}`];
+    if (summary.person1NonCardShare > 0) parts.push(`Other: ${cur}${formatINR(summary.person1NonCardShare)}`);
+    shareSubEl.innerText = parts.join(" + ");
+  }
+
+  if (carryValEl && carryLabelEl && carryCardEl) {
+    if (isAllMonths) {
+      carryCardEl.className = "p-3 rounded-xl bg-white/95 border border-slate-200/90 shadow-2xs";
+      if (carryTitleEl) carryTitleEl.innerText = "Prev Month Carryover";
+      carryValEl.className = "text-base sm:text-lg font-extrabold font-mono text-slate-400 mt-0.5";
+      carryValEl.innerText = `${cur}0.00`;
+      carryLabelEl.innerText = "All months combined view";
+    } else if (settlement.person1Carryover > 0) {
+      carryCardEl.className = "p-3 rounded-xl bg-amber-50/80 border border-amber-300/90 shadow-2xs";
+      if (carryTitleEl) carryTitleEl.innerText = `Carryover from ${p1PrevShort}`;
+      carryValEl.className = "text-base sm:text-lg font-extrabold font-mono text-amber-800 mt-0.5";
+      carryValEl.innerText = `+${cur}${formatINR(settlement.person1Carryover)}`;
+      carryLabelEl.className = "text-[10px] text-amber-700 font-semibold mt-1 leading-tight";
+      carryLabelEl.innerText = `Unpaid from ${settlement.person1CarryoverSourceMonth || 'previous month'} added here`;
+    } else if (settlement.person1Carryover < 0) {
+      carryCardEl.className = "p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/90 shadow-2xs";
+      if (carryTitleEl) carryTitleEl.innerText = `Credit from ${p1PrevShort}`;
+      carryValEl.className = "text-base sm:text-lg font-extrabold font-mono text-emerald-700 mt-0.5";
+      carryValEl.innerText = `-${cur}${formatINR(Math.abs(settlement.person1Carryover))}`;
+      carryLabelEl.className = "text-[10px] text-emerald-700 font-semibold mt-1 leading-tight";
+      carryLabelEl.innerText = `Extra advance from ${settlement.person1CarryoverSourceMonth || 'previous month'}`;
+    } else {
+      carryCardEl.className = "p-3 rounded-xl bg-white/95 border border-slate-200/90 shadow-2xs";
+      if (carryTitleEl) carryTitleEl.innerText = "Prev Month Carryover";
+      carryValEl.className = "text-base sm:text-lg font-extrabold font-mono text-slate-700 mt-0.5";
+      carryValEl.innerText = `${cur}0.00`;
+      carryLabelEl.className = "text-[10px] text-slate-500 font-medium mt-1 leading-tight";
+      carryLabelEl.innerText = settlement.carryoverPerson1Enabled ? "No pending carryover" : "Carryover turned off";
+    }
+  }
+
+  const p1PaymentsList = (isAllMonths
+    ? appState.payments
+    : appState.payments.filter(p => p.month === appState.currentMonth)
+  ).filter(p => (p.person || "").toLowerCase() === p1.toLowerCase() && (parseFloat(p.amount) || 0) > 0);
+
+  if (paidTitleEl) paidTitleEl.innerText = `Paid So Far (Abhi Tak Diye)`;
+  if (paidValEl) paidValEl.innerText = `${cur}${formatINR(settlement.person1Paid)}`;
+  if (paidSubEl) {
+    const cnt = p1PaymentsList.length;
+    paidSubEl.innerText = cnt === 0
+      ? `No payments yet in ${shortMonth}`
+      : `${cnt} payment${cnt === 1 ? '' : 's'} received in ${shortMonth}`;
+  }
+
+  if (instListEl) {
+    if (p1PaymentsList.length > 0) {
+      instListEl.classList.remove("hidden");
+      instListEl.classList.add("flex");
+      instListEl.innerHTML = `<span class="text-slate-500 font-semibold">Installments:</span>` + p1PaymentsList.map(pay =>
+        `<button type="button" onclick="editPayment('${pay.id}')" class="px-2 py-0.5 rounded-full bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono font-semibold shadow-2xs transition" title="Click to edit payment">${formatDisplayDate(pay.date)}: ${cur}${formatINR(pay.amount)}</button>`
+      ).join("");
+    } else {
+      instListEl.classList.add("hidden");
+      instListEl.classList.remove("flex");
+      instListEl.innerHTML = "";
+    }
+  }
+
+  const totalPayable = settlement.person1TotalPayable;
+  const remainingDue = settlement.person1RemainingDue;
+  const nextMonthName = !isAllMonths ? ExpenseCalculator.getNextCycleMonthName(appState.currentMonth) : "Next Month";
+
+  if (remValEl && remSubEl && remCardEl && remTitleEl) {
+    remSubEl.innerText = `Total Payable ${cur}${formatINR(totalPayable)} − Paid ${cur}${formatINR(settlement.person1Paid)}`;
+    if (remainingDue > 0) {
+      remCardEl.className = "p-3 rounded-xl bg-sky-50/80 border border-sky-300/90 shadow-2xs";
+      remTitleEl.innerText = "Remaining Due (Abhi Baki)";
+      remTitleEl.className = "text-[10px] font-bold uppercase tracking-wider text-sky-800";
+      remValEl.className = "text-base sm:text-lg font-extrabold font-mono text-sky-900 mt-0.5";
+      remValEl.innerText = `${cur}${formatINR(remainingDue)}`;
+    } else if (remainingDue < 0) {
+      remCardEl.className = "p-3 rounded-xl bg-emerald-50/80 border border-emerald-300/90 shadow-2xs";
+      remTitleEl.innerText = "Advance Credit (Extra Paid)";
+      remTitleEl.className = "text-[10px] font-bold uppercase tracking-wider text-emerald-800";
+      remValEl.className = "text-base sm:text-lg font-extrabold font-mono text-emerald-800 mt-0.5";
+      remValEl.innerText = `${cur}${formatINR(Math.abs(remainingDue))}`;
+    } else {
+      remCardEl.className = "p-3 rounded-xl bg-emerald-50/80 border border-emerald-300/90 shadow-2xs";
+      remTitleEl.innerText = "Remaining Due (Abhi Baki)";
+      remTitleEl.className = "text-[10px] font-bold uppercase tracking-wider text-emerald-800";
+      remValEl.className = "text-base sm:text-lg font-extrabold font-mono text-emerald-700 mt-0.5";
+      remValEl.innerText = `${cur}0.00 ✓`;
+    }
+  }
+
+  if (progBarEl && progPctEl && progNoteEl) {
+    let pct = 0;
+    if (totalPayable > 0) {
+      pct = Math.max(0, Math.min(100, (settlement.person1Paid / totalPayable) * 100));
+    } else if (settlement.person1Paid > 0 || totalPayable <= 0) {
+      pct = 100;
+    }
+    progBarEl.style.width = `${pct.toFixed(1)}%`;
+    progPctEl.innerText = `${Math.round(pct)}% paid`;
+
+    if (isAllMonths) {
+      progNoteEl.innerText = remainingDue > 0
+        ? `Overall ${cur}${formatINR(remainingDue)} pending from ${p1} across all months.`
+        : `All months combined are settled!`;
+    } else if (remainingDue > 0) {
+      progNoteEl.innerText = settlement.carryoverPerson1Enabled
+        ? `⏳ ${cur}${formatINR(remainingDue)} remaining in ${shortMonth} — unpaid balance at month-end auto-adds to ${nextMonthName}.`
+        : `⏳ ${cur}${formatINR(remainingDue)} remaining for ${shortMonth}.`;
+    } else if (remainingDue < 0) {
+      progNoteEl.innerText = settlement.carryoverPerson1Enabled
+        ? `💚 ${p1} paid ${cur}${formatINR(Math.abs(remainingDue))} extra — carries as credit into ${nextMonthName}.`
+        : `💚 ${p1} paid ${cur}${formatINR(Math.abs(remainingDue))} extra in ${shortMonth}.`;
+    } else {
+      progNoteEl.innerText = `✅ ${appState.currentMonth} is 100% settled! ${cur}0.00 carries over to ${nextMonthName}.`;
+    }
+  }
 
   // Recent Transactions Table in Dashboard (sorted by date descending - newest first)
   const sortedMonthTxs = [...monthTxs].sort((a, b) => {
@@ -1306,20 +1592,76 @@ function renderPaymentsView() {
   const cur = appState.settings.currencySymbol || "₹";
   const p1 = appState.settings.person1 || "Kitkat";
   const p2 = appState.settings.person2 || "Rashu";
+  const isAll = appState.currentMonth === "ALL";
 
-  const monthPayments = appState.payments.filter(p => p.month === appState.currentMonth);
+  const settlement = ExpenseCalculator.calculateSettlementWithCarryover(
+    appState.expenses,
+    appState.upiExpenses,
+    appState.payments,
+    appState.currentMonth,
+    appState.settings,
+    appState.months
+  );
 
-  const p1Total = monthPayments
-    .filter(p => (p.person || "").toLowerCase() === p1.toLowerCase())
-    .reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
+  const monthPayments = isAll
+    ? [...appState.payments]
+    : appState.payments.filter(p => p.month === appState.currentMonth);
 
-  const p2Total = monthPayments
-    .filter(p => (p.person || "").toLowerCase() === p2.toLowerCase())
-    .reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
+  const p1Total = settlement.person1Paid;
+  const p2Total = settlement.person2Paid;
 
-  document.getElementById("payPerson1Total").innerText = `${cur}${p1Total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
-  document.getElementById("payPerson2Total").innerText = `${cur}${p2Total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
-  document.getElementById("payGrandTotal").innerText = `${cur}${(p1Total + p2Total).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+  document.getElementById("payPerson1Total").innerText = `${cur}${formatINR(p1Total)}`;
+  document.getElementById("payPerson2Total").innerText = `${cur}${formatINR(p2Total)}`;
+  document.getElementById("payGrandTotal").innerText = `${cur}${formatINR(p1Total + p2Total)}`;
+
+  const p1PayableEl = document.getElementById("payPerson1Payable");
+  const p1RemainingEl = document.getElementById("payPerson1Remaining");
+  const p1RemainingLabelEl = document.getElementById("payPerson1RemainingLabel");
+  const p1BadgeEl = document.getElementById("payPerson1StatusBadge");
+  const p1ProgEl = document.getElementById("payPerson1ProgressBar");
+  const p1NotesEl = document.getElementById("payPerson1Notes");
+  const p2ShareEl = document.getElementById("payPerson2Share");
+  const coInfoEl = document.getElementById("payCarryoverInfo");
+
+  if (p1PayableEl) p1PayableEl.innerText = `${cur}${formatINR(settlement.person1TotalPayable)}`;
+  if (p1NotesEl) {
+    if (settlement.person1Carryover > 0) {
+      p1NotesEl.innerText = `Includes +${cur}${formatINR(settlement.person1Carryover)} carried from ${formatShortMonth(settlement.person1CarryoverSourceMonth)}`;
+    } else if (settlement.person1Carryover < 0) {
+      p1NotesEl.innerText = `Includes -${cur}${formatINR(Math.abs(settlement.person1Carryover))} advance credit`;
+    } else {
+      p1NotesEl.innerText = `Card (${cur}${formatINR(settlement.card.person1CardShare)}) + UPI (${cur}${formatINR(settlement.upi.person1UpiShare)})`;
+    }
+  }
+  if (p1RemainingEl && p1RemainingLabelEl) {
+    if (settlement.person1RemainingDue > 0) {
+      p1RemainingLabelEl.innerText = "Remaining Due (Baki):";
+      p1RemainingEl.className = "font-mono text-sky-700";
+      p1RemainingEl.innerText = `${cur}${formatINR(settlement.person1RemainingDue)}`;
+    } else if (settlement.person1RemainingDue < 0) {
+      p1RemainingLabelEl.innerText = "Advance Credit:";
+      p1RemainingEl.className = "font-mono text-emerald-700";
+      p1RemainingEl.innerText = `${cur}${formatINR(Math.abs(settlement.person1RemainingDue))}`;
+    } else {
+      p1RemainingLabelEl.innerText = "Remaining Due (Baki):";
+      p1RemainingEl.className = "font-mono text-emerald-700";
+      p1RemainingEl.innerText = `${cur}0.00 ✓`;
+    }
+  }
+  const pct = settlement.person1TotalPayable > 0
+    ? Math.max(0, Math.min(100, (p1Total / settlement.person1TotalPayable) * 100))
+    : 100;
+  if (p1BadgeEl) p1BadgeEl.innerText = `${Math.round(pct)}% paid`;
+  if (p1ProgEl) p1ProgEl.style.width = `${pct.toFixed(1)}%`;
+  if (p2ShareEl) p2ShareEl.innerText = `${cur}${formatINR(settlement.person2CombinedShare)}`;
+  if (coInfoEl) {
+    if (!isAll && settlement.person1RemainingDue > 0 && settlement.carryoverPerson1Enabled) {
+      const nextM = ExpenseCalculator.getNextCycleMonthName(appState.currentMonth);
+      coInfoEl.innerText = `Pending ${cur}${formatINR(settlement.person1RemainingDue)} will auto-add to ${nextM}.`;
+    } else {
+      coInfoEl.innerText = `Unpaid balance carries forward automatically to next month.`;
+    }
+  }
 
   if (monthPayments.length === 0) {
     tbody.innerHTML = `
@@ -1332,7 +1674,11 @@ function renderPaymentsView() {
     return;
   }
 
-  tbody.innerHTML = monthPayments.map(p => `
+  const sortedPayments = [...monthPayments].sort((a, b) => {
+    return ExpenseCalculator.parseToISODate(b.date).localeCompare(ExpenseCalculator.parseToISODate(a.date));
+  });
+
+  tbody.innerHTML = sortedPayments.map(p => `
     <tr class="table-row-hover transition">
       <td class="px-5 py-3.5 text-slate-500 whitespace-nowrap">${formatDisplayDate(p.date)}</td>
       <td class="px-5 py-3.5 text-slate-600">${p.month}</td>
@@ -1345,8 +1691,11 @@ function renderPaymentsView() {
         ${p.notes ? ` <span class="text-slate-400">(${p.notes})</span>` : ''}
       </td>
       <td class="px-5 py-3.5 text-right font-mono font-bold text-teal-600">${cur}${parseFloat(p.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-      <td class="px-5 py-3.5 text-center">
-        <button onclick="deletePayment('${p.id}')" class="p-1.5 text-slate-400 hover:text-rose-600 transition hover:bg-rose-50 rounded-lg" title="Delete">
+      <td class="px-5 py-3.5 text-center whitespace-nowrap">
+        <button onclick="editPayment('${p.id}')" class="p-1.5 text-slate-400 hover:text-sky-600 transition hover:bg-sky-50 rounded-lg" title="Edit">
+          <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
+        </button>
+        <button onclick="deletePayment('${p.id}')" class="p-1.5 text-slate-400 hover:text-rose-600 transition hover:bg-rose-50 rounded-lg ml-1" title="Delete">
           <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
         </button>
       </td>
@@ -1360,7 +1709,8 @@ function renderPaymentsView() {
 // REPORTS VIEW
 // =============================================================================
 function renderReportsView() {
-  const summary = ExpenseCalculator.calculateMonthSummary(appState.expenses, appState.payments, appState.currentMonth, appState.settings);
+  const settlement = ExpenseCalculator.calculateCombinedSettlement(appState.expenses, appState.upiExpenses, appState.payments, appState.currentMonth, appState.settings);
+  const summary = settlement.card;
   const cur = appState.settings.currencySymbol || "₹";
 
   // Person Breakdown Chart
@@ -1371,17 +1721,17 @@ function renderReportsView() {
     appState.personReportChart = new Chart(personCtx.getContext("2d"), {
       type: "bar",
       data: {
-        labels: [summary.person1Name, summary.person2Name],
+        labels: [settlement.person1Name, settlement.person2Name],
         datasets: [
           {
-            label: 'Expense Share (₹)',
-            data: [summary.person1TotalExpenseShare, summary.person2TotalExpenseShare],
+            label: 'Total Share (Card + UPI) (₹)',
+            data: [settlement.person1CombinedShare, settlement.person2CombinedShare],
             backgroundColor: ['#0284c7', '#ec4899'],
             borderRadius: 8
           },
           {
             label: 'Advance & Payments Contributed (₹)',
-            data: [summary.person1Paid, summary.person2Paid],
+            data: [settlement.person1Paid, settlement.person2Paid],
             backgroundColor: ['#38bdf8', '#f472b6'],
             borderRadius: 8
           }
@@ -2075,53 +2425,129 @@ function setupQuickStatementModal() {
 }
 
 // Payment & Advance Modal Setup
+let updatePaymentModalBalancePreview = null;
+
 function setupPaymentModal() {
   const modal = document.getElementById("paymentModal");
   const card = document.getElementById("paymentModalCard");
-  const openBtns = [
-    document.getElementById("quickRecordPaymentBtn"), 
-    document.getElementById("openRecordPaymentModalBtn"),
-    document.getElementById("quickRecordAdvanceBtn"),
-    document.getElementById("mobileAddPaymentBtn")
-  ];
   const closeBtn = document.getElementById("closePaymentModalBtn");
   const cancelBtn = document.getElementById("cancelPaymentModalBtn");
   const form = document.getElementById("paymentForm");
   const purposeSelect = document.getElementById("payPurposeInput");
   const amountInput = document.getElementById("payAmountInput");
+  const monthInput = document.getElementById("payMonthInput");
+  const personInput = document.getElementById("payPersonInput");
+  const fillRemainingBtn = document.getElementById("fillRemainingPaymentBtn");
 
-  const autoDetectPaymentCycle = () => {
-    const rawDate = document.getElementById("payDateInput")?.value;
-    if (!rawDate) return;
-    const cycleMonth = ExpenseCalculator.getCycleForDate(rawDate, appState.settings.statementDay || 24);
-    if (cycleMonth) {
-      StorageManager.addMonthIfNew(cycleMonth);
-      appState.months = StorageManager.getMonths();
-      populateMonthDropdown();
-      const monthInput = document.getElementById("payMonthInput");
-      if (monthInput) monthInput.value = cycleMonth;
+  const updateBalancePreview = () => {
+    const selectedMonth = monthInput?.value || appState.currentMonth;
+    const selectedPerson = personInput?.value || (appState.settings.person1 || "Kitkat");
+    const editId = document.getElementById("editPaymentId")?.value || "";
+    const cur = appState.settings.currencySymbol || "₹";
+    const p1 = appState.settings.person1 || "Kitkat";
+
+    // Exclude the payment currently being edited so "Paid So Far" & "Remaining" reflect pre-edit state
+    const paymentsForCalc = editId
+      ? appState.payments.filter(p => p.id !== editId)
+      : appState.payments;
+
+    const s = ExpenseCalculator.calculateSettlementWithCarryover(
+      appState.expenses,
+      appState.upiExpenses,
+      paymentsForCalc,
+      selectedMonth,
+      appState.settings,
+      appState.months
+    );
+
+    const isP1 = selectedPerson.toLowerCase() === p1.toLowerCase();
+    const totalPayable = isP1 ? s.person1TotalPayable : s.person2TotalPayable;
+    const paidSoFar = isP1 ? s.person1Paid : s.person2Paid;
+    const remaining = isP1 ? s.person1RemainingDue : s.person2RemainingDue;
+    const carryover = isP1 ? s.person1Carryover : s.person2Carryover;
+    const sourceMonth = isP1 ? s.person1CarryoverSourceMonth : s.person2CarryoverSourceMonth;
+
+    const headerEl = document.getElementById("payModalStatusHeader");
+    const payableEl = document.getElementById("payModalTotalPayable");
+    const paidEl = document.getElementById("payModalPaidSoFar");
+    const remEl = document.getElementById("payModalRemaining");
+    const hintEl = document.getElementById("payModalCarryoverHint");
+
+    if (headerEl) headerEl.innerText = `${selectedPerson} • ${selectedMonth}`;
+    if (payableEl) payableEl.innerText = `${cur}${formatINR(totalPayable)}`;
+    if (paidEl) paidEl.innerText = `${cur}${formatINR(paidSoFar)}`;
+    if (remEl) {
+      remEl.innerText = remaining > 0
+        ? `${cur}${formatINR(remaining)}`
+        : (remaining < 0 ? `-${cur}${formatINR(Math.abs(remaining))}` : `${cur}0.00 ✓`);
+    }
+    if (hintEl) {
+      if (carryover > 0) {
+        hintEl.classList.remove("hidden");
+        hintEl.innerText = `Includes +${cur}${formatINR(carryover)} unpaid carryover from ${sourceMonth || 'previous month'}.`;
+      } else if (carryover < 0) {
+        hintEl.classList.remove("hidden");
+        hintEl.innerText = `Includes -${cur}${formatINR(Math.abs(carryover))} advance credit from ${sourceMonth || 'previous month'}.`;
+      } else {
+        hintEl.classList.add("hidden");
+      }
+    }
+    if (fillRemainingBtn) {
+      if (remaining > 0) {
+        fillRemainingBtn.classList.remove("hidden");
+        fillRemainingBtn.setAttribute("data-remaining", remaining.toFixed(2));
+        fillRemainingBtn.innerText = `Fill Remaining (${cur}${formatINR(remaining)})`;
+      } else {
+        fillRemainingBtn.classList.add("hidden");
+      }
     }
   };
 
-  const open = (isAdvance = false) => {
+  updatePaymentModalBalancePreview = updateBalancePreview;
+
+  if (monthInput) monthInput.addEventListener("change", updateBalancePreview);
+  if (personInput) personInput.addEventListener("change", updateBalancePreview);
+  if (fillRemainingBtn && amountInput) {
+    fillRemainingBtn.addEventListener("click", () => {
+      const rem = fillRemainingBtn.getAttribute("data-remaining");
+      if (rem) amountInput.value = rem;
+    });
+  }
+
+  const open = (isPartPayment = false) => {
     form.reset();
+    const editIdEl = document.getElementById("editPaymentId");
+    if (editIdEl) editIdEl.value = "";
+    const titleEl = document.getElementById("paymentModalTitle");
+    if (titleEl) {
+      titleEl.innerHTML = `<i data-lucide="hand-coins" class="w-5 h-5 text-sky-600"></i> Record Payment / Advance Received`;
+    }
+
     const todayISO = new Date().toISOString().split('T')[0];
     document.getElementById("payDateInput").value = todayISO;
-    
-    // Auto-detect matching statement cycle for today
-    const cycleMonth = ExpenseCalculator.getCycleForDate(todayISO, appState.settings.statementDay || 24);
-    if (cycleMonth) {
-      StorageManager.addMonthIfNew(cycleMonth);
+
+    // Default to currently selected month on dashboard (not today's date cycle) so user logs into the month they're viewing!
+    const fallbackCycle = ExpenseCalculator.getCycleForDate(todayISO, appState.settings.statementDay || 24);
+    const targetMonth = (appState.currentMonth && appState.currentMonth !== "ALL")
+      ? appState.currentMonth
+      : (fallbackCycle || appState.months[0]);
+
+    if (targetMonth) {
+      StorageManager.addMonthIfNew(targetMonth);
       appState.months = StorageManager.getMonths();
       populateMonthDropdown();
-      document.getElementById("payMonthInput").value = cycleMonth;
-    } else {
-      document.getElementById("payMonthInput").value = appState.currentMonth;
+      if (monthInput) monthInput.value = targetMonth;
     }
-    
+
+    if (personInput) {
+      personInput.value = appState.settings.person1 || "Kitkat";
+    }
     if (purposeSelect) {
-      purposeSelect.value = isAdvance ? "Advance Received Beforehand" : "Monthly Share Settlement";
+      purposeSelect.value = isPartPayment ? "Part Payment / Transfer" : "Monthly Share Settlement";
     }
+
+    updateBalancePreview();
+    initLucide();
 
     modal.classList.remove("hidden");
     setTimeout(() => {
@@ -2131,32 +2557,37 @@ function setupPaymentModal() {
     }, 10);
   };
 
-  const payDateEl = document.getElementById("payDateInput");
-  if (payDateEl) {
-    payDateEl.addEventListener("change", autoDetectPaymentCycle);
-  }
-
   const close = () => {
     modal.classList.add("opacity-0");
     card.classList.add("scale-95");
     setTimeout(() => modal.classList.add("hidden"), 200);
   };
 
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) close();
+  });
+
   const quickAdvBtn = document.getElementById("quickRecordAdvanceBtn");
   if (quickAdvBtn) {
     quickAdvBtn.addEventListener("click", () => open(true));
   }
 
-  const payBtn1 = document.getElementById("quickRecordPaymentBtn");
+  const viewAllPayBtn = document.getElementById("viewAllPaymentsBtn");
+  if (viewAllPayBtn) {
+    viewAllPayBtn.addEventListener("click", () => switchTab("payments"));
+  }
+
   const payBtn2 = document.getElementById("openRecordPaymentModalBtn");
-  if (payBtn1) payBtn1.addEventListener("click", () => open(false));
-  if (payBtn2) payBtn2.addEventListener("click", () => open(false));
+  const mobilePayBtn = document.getElementById("mobileAddPaymentBtn");
+  if (payBtn2) payBtn2.addEventListener("click", () => open(true));
+  if (mobilePayBtn) mobilePayBtn.addEventListener("click", () => open(true));
 
   if (closeBtn) closeBtn.addEventListener("click", close);
   if (cancelBtn) cancelBtn.addEventListener("click", close);
 
   form.addEventListener("submit", (e) => {
     e.preventDefault();
+    const editId = document.getElementById("editPaymentId")?.value || "";
     const month = document.getElementById("payMonthInput").value;
     const rawDate = document.getElementById("payDateInput").value;
     const date = formatDisplayDate(rawDate);
@@ -2167,7 +2598,7 @@ function setupPaymentModal() {
     const notes = document.getElementById("payNotesInput").value;
 
     const payload = {
-      id: `pay_${Date.now()}`,
+      id: editId || `pay_${Date.now()}`,
       month,
       date,
       person,
@@ -2177,15 +2608,60 @@ function setupPaymentModal() {
       notes
     };
 
-    appState.payments.push(payload);
+    if (editId) {
+      const idx = appState.payments.findIndex(p => p.id === editId);
+      if (idx !== -1) appState.payments[idx] = payload;
+      else appState.payments.push(payload);
+    } else {
+      appState.payments.push(payload);
+    }
+
     StorageManager.savePaymentAsync(payload);
     StorageManager.addMonthIfNew(month);
     appState.months = StorageManager.getMonths();
     renderApp();
     close();
-    alert(`Recorded ${appState.settings.currencySymbol || '₹'}${amount.toFixed(2)} received from ${person} for ${month}!`);
+    showToast(`✅ ${editId ? 'Updated' : 'Recorded'} ${appState.settings.currencySymbol || '₹'}${formatINR(amount)} from ${person} for ${month}`);
   });
 }
+
+function editPayment(id) {
+  const item = appState.payments.find(p => p.id === id);
+  if (!item) return;
+
+  const modal = document.getElementById("paymentModal");
+  const card = document.getElementById("paymentModalCard");
+  const editIdEl = document.getElementById("editPaymentId");
+  const titleEl = document.getElementById("paymentModalTitle");
+
+  if (editIdEl) editIdEl.value = item.id;
+  if (titleEl) {
+    titleEl.innerHTML = `<i data-lucide="edit-2" class="w-5 h-5 text-sky-600"></i> Edit Payment Entry`;
+  }
+  document.getElementById("payMonthInput").value = item.month || appState.currentMonth;
+  document.getElementById("payDateInput").value = parseToISODate(item.date);
+  document.getElementById("payPersonInput").value = item.person || (appState.settings.person1 || "Kitkat");
+  document.getElementById("payAmountInput").value = (parseFloat(item.amount) || 0) > 0 ? item.amount : "";
+  if (document.getElementById("payPurposeInput") && item.purpose) {
+    document.getElementById("payPurposeInput").value = item.purpose;
+  }
+  if (document.getElementById("payMethodInput") && item.paymentMethod) {
+    document.getElementById("payMethodInput").value = item.paymentMethod;
+  }
+  document.getElementById("payNotesInput").value = item.notes || "";
+
+  if (typeof updatePaymentModalBalancePreview === "function") {
+    updatePaymentModalBalancePreview();
+  }
+  initLucide();
+
+  modal.classList.remove("hidden");
+  setTimeout(() => {
+    modal.classList.remove("opacity-0");
+    card.classList.remove("scale-95");
+  }, 10);
+}
+window.editPayment = editPayment;
 
 function deletePayment(id) {
   if (confirm("Are you sure you want to delete this payment record?")) {
@@ -2259,12 +2735,18 @@ function setupSettingsForm() {
   const currInput = document.getElementById("settingsCurrency");
   const stmtDayInput = document.getElementById("settingsStatementDay");
   const dueDayInput = document.getElementById("settingsPaymentDueDay");
+  const coP1Input = document.getElementById("settingsCarryoverPerson1");
+  const coP2Input = document.getElementById("settingsCarryoverPerson2");
+  const coStartInput = document.getElementById("settingsCarryoverStartMonth");
 
   if (person1Input) person1Input.value = appState.settings.person1 || "Kitkat";
   if (person2Input) person2Input.value = appState.settings.person2 || "Rashu";
   if (currInput) currInput.value = appState.settings.currencySymbol || "₹";
   if (stmtDayInput) stmtDayInput.value = appState.settings.statementDay || 24;
   if (dueDayInput) dueDayInput.value = appState.settings.paymentDueDay || 13;
+  if (coP1Input) coP1Input.checked = appState.settings.carryoverPerson1 !== false;
+  if (coP2Input) coP2Input.checked = appState.settings.carryoverPerson2 === true;
+  if (coStartInput) coStartInput.value = appState.settings.carryoverStartMonth || "";
 
   if (form) {
     form.addEventListener("submit", (e) => {
@@ -2274,9 +2756,12 @@ function setupSettingsForm() {
       appState.settings.currencySymbol = currInput.value.trim() || "₹";
       appState.settings.statementDay = parseInt(stmtDayInput.value, 10) || 24;
       appState.settings.paymentDueDay = parseInt(dueDayInput.value, 10) || 13;
+      if (coP1Input) appState.settings.carryoverPerson1 = coP1Input.checked;
+      if (coP2Input) appState.settings.carryoverPerson2 = coP2Input.checked;
+      if (coStartInput) appState.settings.carryoverStartMonth = coStartInput.value || "";
       saveStateToStorage();
       renderApp();
-      alert("Settings updated successfully! Card Due Date rule updated.");
+      showToast("✅ Settings & Carryover rules updated!");
     });
   }
 
@@ -2438,12 +2923,20 @@ function addNewMonthAndActivate(monthStr) {
 function selectMonthAndSwitch(monthName) {
   if (!monthName || monthName === "ALL") return;
   appState.currentMonth = monthName;
+  localStorage.setItem("spendwise_selected_month", appState.currentMonth);
   renderApp();
 }
 window.selectMonthAndSwitch = selectMonthAndSwitch;
 
 // Render billing cycles list in Settings tab
 function renderSettingsView() {
+  const coP1Input = document.getElementById("settingsCarryoverPerson1");
+  const coP2Input = document.getElementById("settingsCarryoverPerson2");
+  const coStartInput = document.getElementById("settingsCarryoverStartMonth");
+  if (coP1Input) coP1Input.checked = appState.settings.carryoverPerson1 !== false;
+  if (coP2Input) coP2Input.checked = appState.settings.carryoverPerson2 === true;
+  if (coStartInput) coStartInput.value = appState.settings.carryoverStartMonth || "";
+
   const listEl = document.getElementById("settingsMonthsList");
   if (!listEl) return;
 

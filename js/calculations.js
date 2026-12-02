@@ -479,6 +479,141 @@ const ExpenseCalculator = {
     };
   },
 
+  // Round currency cleanly to avoid -0.00 or floating-point noise
+  roundCurrency(val) {
+    const rounded = Math.round((parseFloat(val) || 0) * 100) / 100;
+    return Math.abs(rounded) < 0.005 ? 0 : rounded;
+  },
+
+  // Calculate combined settlement WITH chronological month-to-month carryover
+  calculateSettlementWithCarryover(allCardExpenses, allUpiExpenses, allPayments, targetMonth, settings = {}, knownMonths = []) {
+    const baseTarget = this.calculateCombinedSettlement(allCardExpenses, allUpiExpenses, allPayments, targetMonth, settings);
+    const enableP1 = settings.carryoverPerson1 !== false; // Default ON (Kitkat pays Rashu)
+    const enableP2 = settings.carryoverPerson2 === true;  // Default OFF (Rashu is bill payer)
+    const startMonth = (settings.carryoverStartMonth || "").trim();
+
+    if (!targetMonth || targetMonth === "ALL") {
+      return {
+        ...baseTarget,
+        carryoverPerson1Enabled: enableP1,
+        carryoverPerson2Enabled: enableP2,
+        carryoverStartMonth: startMonth,
+        person1Carryover: 0,
+        person1CarryoverSourceMonth: null,
+        person1TotalPayable: this.roundCurrency(baseTarget.person1CombinedShare),
+        person1RemainingDue: this.roundCurrency(baseTarget.person1FinalDue),
+        person1History: [],
+        person2Carryover: 0,
+        person2CarryoverSourceMonth: null,
+        person2TotalPayable: this.roundCurrency(baseTarget.person2CombinedShare),
+        person2RemainingDue: this.roundCurrency(baseTarget.person2FinalDue),
+        person2History: []
+      };
+    }
+
+    // Collect all known months across expenses, UPI (including rollover target), payments & month list
+    const monthSet = new Set((knownMonths || []).filter(m => m && m !== "ALL"));
+    monthSet.add(targetMonth);
+    (allCardExpenses || []).forEach(e => { if (e && e.month && e.month !== "ALL") monthSet.add(e.month); });
+    (allPayments || []).forEach(p => { if (p && p.month && p.month !== "ALL") monthSet.add(p.month); });
+    (allUpiExpenses || []).forEach(u => {
+      if (u && u.month && u.month !== "ALL") monthSet.add(u.month);
+      const sInfo = this.getUpiSettlementInfo(u, settings);
+      if (sInfo && sInfo.settlementMonth && sInfo.settlementMonth !== "ALL") monthSet.add(sInfo.settlementMonth);
+    });
+
+    const sortedMonths = this.sortMonthsChronologically(Array.from(monthSet), false); // Oldest -> Newest
+    const targetIdx = sortedMonths.indexOf(targetMonth);
+    let startIdx = 0;
+    if (startMonth) {
+      const foundStart = sortedMonths.indexOf(startMonth);
+      if (foundStart !== -1) startIdx = foundStart;
+    }
+
+    let runningP1 = 0;
+    let runningP2 = 0;
+    let p1History = [];
+    let p2History = [];
+    let p1Carryover = 0;
+    let p2Carryover = 0;
+    let p1SourceMonth = null;
+    let p2SourceMonth = null;
+
+    for (let i = 0; i <= targetIdx; i++) {
+      const m = sortedMonths[i];
+      const mBase = m === targetMonth
+        ? baseTarget
+        : this.calculateCombinedSettlement(allCardExpenses, allUpiExpenses, allPayments, m, settings);
+
+      if (i < startIdx) {
+        runningP1 = 0;
+        runningP2 = 0;
+        continue;
+      }
+
+      const p1In = enableP1 ? this.roundCurrency(runningP1) : 0;
+      const p2In = enableP2 ? this.roundCurrency(runningP2) : 0;
+
+      const p1TotalPayable = this.roundCurrency(mBase.person1CombinedShare + p1In);
+      const p2TotalPayable = this.roundCurrency(mBase.person2CombinedShare + p2In);
+
+      const p1Closing = this.roundCurrency(p1TotalPayable - mBase.person1Paid);
+      const p2Closing = this.roundCurrency(p2TotalPayable - mBase.person2Paid);
+
+      if (m === targetMonth) {
+        p1Carryover = p1In;
+        p2Carryover = p2In;
+        p1SourceMonth = p1History.length > 0 ? p1History[p1History.length - 1].month : null;
+        p2SourceMonth = p2History.length > 0 ? p2History[p2History.length - 1].month : null;
+        break;
+      }
+
+      p1History.push({
+        month: m,
+        share: this.roundCurrency(mBase.person1CombinedShare),
+        carryoverIn: p1In,
+        totalPayable: p1TotalPayable,
+        paid: this.roundCurrency(mBase.person1Paid),
+        closingBalance: p1Closing
+      });
+      p2History.push({
+        month: m,
+        share: this.roundCurrency(mBase.person2CombinedShare),
+        carryoverIn: p2In,
+        totalPayable: p2TotalPayable,
+        paid: this.roundCurrency(mBase.person2Paid),
+        closingBalance: p2Closing
+      });
+
+      runningP1 = p1Closing;
+      runningP2 = p2Closing;
+    }
+
+    const person1TotalPayable = this.roundCurrency(baseTarget.person1CombinedShare + p1Carryover);
+    const person1RemainingDue = this.roundCurrency(person1TotalPayable - baseTarget.person1Paid);
+    const person2TotalPayable = this.roundCurrency(baseTarget.person2CombinedShare + p2Carryover);
+    const person2RemainingDue = this.roundCurrency(person2TotalPayable - baseTarget.person2Paid);
+
+    return {
+      ...baseTarget,
+      carryoverPerson1Enabled: enableP1,
+      carryoverPerson2Enabled: enableP2,
+      carryoverStartMonth: startMonth,
+
+      person1Carryover: p1Carryover,
+      person1CarryoverSourceMonth: p1SourceMonth,
+      person1TotalPayable: person1TotalPayable,
+      person1RemainingDue: person1RemainingDue,
+      person1History: p1History,
+
+      person2Carryover: p2Carryover,
+      person2CarryoverSourceMonth: p2SourceMonth,
+      person2TotalPayable: person2TotalPayable,
+      person2RemainingDue: person2RemainingDue,
+      person2History: p2History
+    };
+  },
+
   // Category-wise summary calculation
   calculateCategoryBreakdown(allExpenses, currentMonth) {
     const monthExpenses = currentMonth === "ALL" 

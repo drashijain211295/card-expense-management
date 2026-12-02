@@ -6,7 +6,10 @@ const DEFAULT_SETTINGS = {
   "currencySymbol": "₹",
   "statementDay": 24,
   "paymentDueDay": 13,
-  "defaultMonth": "September 2026"
+  "defaultMonth": "September 2026",
+  "carryoverPerson1": true,
+  "carryoverPerson2": false,
+  "carryoverStartMonth": ""
 };
 
 const CATEGORIES = [

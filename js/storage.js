@@ -569,12 +569,23 @@ const StorageManager = {
   // SETTINGS & MONTHS
   // ==========================================
   getSettings() {
+    const defaults = {
+      person1: 'Kitkat',
+      person2: 'Rashu',
+      currencySymbol: '₹',
+      statementDay: 24,
+      paymentDueDay: 13,
+      carryoverPerson1: true,
+      carryoverPerson2: false,
+      carryoverStartMonth: '',
+      ...(window.DEFAULT_SETTINGS || {})
+    };
     try {
       const data = localStorage.getItem(this.STORAGE_KEY_SETTINGS);
-      return data ? JSON.parse(data) : { ...window.DEFAULT_SETTINGS };
+      return data ? { ...defaults, ...JSON.parse(data) } : defaults;
     } catch (e) {
       console.error("Failed to read settings from storage", e);
-      return { ...window.DEFAULT_SETTINGS };
+      return defaults;
     }
   },
 
