@@ -10,7 +10,32 @@
  */
 
 const ExpenseCalculator = {
-  
+
+  // Identify petrol / fuel transactions consistently across UI & calculations
+  isFuelTransaction(txOrCategory, description = '') {
+    let cat = '';
+    let desc = '';
+    if (txOrCategory && typeof txOrCategory === 'object') {
+      cat = txOrCategory.category || '';
+      desc = txOrCategory.description || '';
+    } else {
+      cat = txOrCategory || '';
+      desc = description || '';
+    }
+    return cat === 'Fuel' || /petrol|fuel|filling|fuels|sharma|misrod|kanta|pump|diesel|bpcl|hpcl|iocl/i.test(desc);
+  },
+
+  // Auto-calculate fuel surcharge waiver when statement amount exceeds card slip spend
+  calculateAutoFuelWaiver(slipAmount, statementAmount, category = '', description = '') {
+    const slip = parseFloat(slipAmount) || 0;
+    const stmt = parseFloat(statementAmount) || 0;
+    if (!this.isFuelTransaction(category, description)) return 0;
+    if (slip > 0 && stmt > slip) {
+      return this.roundCurrency(stmt - slip);
+    }
+    return 0;
+  },
+
   // Calculate Effective Amount for a single transaction (Col I)
   calculateEffectiveAmount(tx) {
     const slip = parseFloat(tx.slipAmount) || 0;
@@ -20,8 +45,7 @@ const ExpenseCalculator = {
 
     // For fuel/petrol transactions: if fuel waiver is missing/0 but statement exceeds slip amount,
     // the excess is the bank fuel surcharge. Auto-deduct so effective spend matches actual fuel price.
-    const isFuel = (tx.category === 'Fuel') || /petrol|fuel|filling|fuels|sharma|misrod|kanta/i.test(tx.description || '');
-    if (isFuel && fuel === 0 && slip > 0 && stmt > slip) {
+    if (this.isFuelTransaction(tx) && fuel === 0 && slip > 0 && stmt > slip) {
       fuel = stmt - slip;
     }
 

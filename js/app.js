@@ -1059,16 +1059,24 @@ function renderExpensesView() {
     totalP2 += shares.person2Share;
 
     if (isBatch) {
-      const stmtVal = (item.statementAmount && parseFloat(item.statementAmount) > 0) ? item.statementAmount : '';
-      const fuelVal = (item.fuelWaiver && parseFloat(item.fuelWaiver) > 0) ? item.fuelWaiver : '';
+      const slipVal = parseFloat(item.slipAmount) || 0;
+      const stmtNum = parseFloat(item.statementAmount) || 0;
+      const autoFuel = ExpenseCalculator.calculateAutoFuelWaiver(slipVal, stmtNum, item.category, item.description);
+      const storedFuel = parseFloat(item.fuelWaiver) || 0;
+      const initialFuel = storedFuel > 0 ? storedFuel : autoFuel;
+      const isManualFuel = storedFuel > 0 && autoFuel > 0 && Math.abs(storedFuel - autoFuel) >= 0.02;
+
+      const stmtVal = stmtNum > 0 ? item.statementAmount : '';
+      const fuelVal = initialFuel > 0 ? (storedFuel > 0 ? storedFuel : autoFuel.toFixed(2)) : '';
       const refVal = (item.refundAmount && parseFloat(item.refundAmount) > 0) ? item.refundAmount : '';
-      const slipPlaceholder = (item.slipAmount && parseFloat(item.slipAmount) > 0) ? parseFloat(item.slipAmount).toFixed(2) : '0.00';
+      const slipPlaceholder = slipVal > 0 ? slipVal.toFixed(2) : '0.00';
 
       return `
         <tr data-exp-id="${item.id}" class="batch-edit-active-row transition border-b border-indigo-100/60">
           <td class="px-3 py-2 text-slate-500 whitespace-nowrap">${formatDisplayDate(item.date)}</td>
           <td class="px-3 py-2 font-semibold text-slate-900">
             ${item.description}
+            ${ExpenseCalculator.isFuelTransaction(item) ? `<span class="ml-1 inline-block px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200">⛽ Fuel</span>` : ''}
             ${item.remarks ? `<div class="text-[10px] text-slate-500 font-normal mt-0.5">${item.remarks}</div>` : ''}
           </td>
           <td class="px-3 py-2 text-right font-mono text-slate-700 font-medium">${item.slipAmount ? `${cur}${item.slipAmount.toFixed(2)}` : '-'}</td>
@@ -1076,7 +1084,7 @@ function renderExpensesView() {
             <input type="text" inputmode="decimal" data-field="statementAmount" data-id="${item.id}" value="${stmtVal}" placeholder="${slipPlaceholder}" class="batch-edit-input batch-stmt-input w-24 px-2 py-1 bg-white border border-slate-300 rounded-lg text-right text-xs font-mono font-semibold text-slate-900" autocomplete="off" />
           </td>
           <td class="px-2 py-1.5 text-right">
-            <input type="text" inputmode="decimal" data-field="fuelWaiver" data-id="${item.id}" value="${fuelVal}" placeholder="0.00" class="batch-edit-input batch-fuel-input w-20 px-2 py-1 bg-white border border-slate-300 rounded-lg text-right text-xs font-mono font-semibold text-amber-600" autocomplete="off" />
+            <input type="text" inputmode="decimal" data-field="fuelWaiver" data-id="${item.id}" ${isManualFuel ? 'data-manual-override="true"' : ''} value="${fuelVal}" placeholder="0.00" class="batch-edit-input batch-fuel-input w-20 px-2 py-1 bg-white border border-slate-300 rounded-lg text-right text-xs font-mono font-semibold text-amber-600" autocomplete="off" />
           </td>
           <td class="px-2 py-1.5 text-right">
             <input type="text" inputmode="decimal" data-field="refundAmount" data-id="${item.id}" value="${refVal}" placeholder="0.00" class="batch-edit-input batch-ref-input w-20 px-2 py-1 bg-white border border-slate-300 rounded-lg text-right text-xs font-mono font-semibold text-teal-600" autocomplete="off" />
@@ -1188,8 +1196,22 @@ function handleBatchInputChange(e) {
   const fuelInput = row.querySelector('[data-field="fuelWaiver"]');
   const refInput = row.querySelector('[data-field="refundAmount"]');
   const usedSelect = row.querySelector('[data-field="usedBy"]');
+  const changedField = e.target.getAttribute("data-field");
 
   const stmtVal = stmtInput ? (parseFloat(stmtInput.value) || 0) : 0;
+
+  // Track manual edits to Fuel Waiver vs auto-calculating when Statement Amount changes on Fuel rows
+  if (changedField === "fuelWaiver" && fuelInput) {
+    if (fuelInput.value.trim() === "") {
+      delete fuelInput.dataset.manualOverride;
+    } else {
+      fuelInput.dataset.manualOverride = "true";
+    }
+  } else if (changedField === "statementAmount" && fuelInput && fuelInput.dataset.manualOverride !== "true") {
+    const autoFuel = ExpenseCalculator.calculateAutoFuelWaiver(item.slipAmount, stmtVal, item.category, item.description);
+    fuelInput.value = autoFuel > 0 ? autoFuel.toFixed(2) : '';
+  }
+
   const fuelVal = fuelInput ? (parseFloat(fuelInput.value) || 0) : 0;
   const refVal = refInput ? (parseFloat(refInput.value) || 0) : 0;
   const usedVal = usedSelect ? usedSelect.value : (item.usedBy || "Both");
@@ -1308,7 +1330,11 @@ function saveBatchStatementEdits() {
     const usedSelect = r.querySelector('[data-field="usedBy"]');
 
     const newStmt = stmtInput ? (parseFloat(stmtInput.value) || 0) : item.statementAmount;
-    const newFuel = fuelInput ? (parseFloat(fuelInput.value) || 0) : item.fuelWaiver;
+    const fuelRaw = fuelInput ? fuelInput.value.trim() : '';
+    let newFuel = fuelRaw !== '' ? (parseFloat(fuelRaw) || 0) : 0;
+    if (fuelRaw === '') {
+      newFuel = ExpenseCalculator.calculateAutoFuelWaiver(item.slipAmount, newStmt, item.category, item.description);
+    }
     const newRef = refInput ? (parseFloat(refInput.value) || 0) : item.refundAmount;
     const newUsed = usedSelect ? usedSelect.value : item.usedBy;
 
@@ -1937,6 +1963,11 @@ function setupExpenseModal() {
     if (document.getElementById("expenseRefundTypeInput")) {
       document.getElementById("expenseRefundTypeInput").value = "Card";
     }
+    const fuelElInit = document.getElementById("expenseFuelInput");
+    if (fuelElInit) delete fuelElInit.dataset.manualOverride;
+    if (typeof window._updateExpenseFuelAutoUI === 'function') {
+      window._updateExpenseFuelAutoUI(false);
+    }
     modal.classList.remove("hidden");
     setTimeout(() => {
       modal.classList.remove("opacity-0");
@@ -1968,22 +1999,72 @@ function setupExpenseModal() {
   const fuelEl = document.getElementById("expenseFuelInput");
   const catEl = document.getElementById("expenseCategoryInput");
   const descEl = document.getElementById("expenseDescInput");
+  const fuelHintEl = document.getElementById("expenseFuelAutoHint");
 
-  const autoFillWaiver = () => {
+  const updateFuelHint = (isFuel, autoWaiver, isManual) => {
+    if (!fuelHintEl) return;
+    if (!isFuel) {
+      fuelHintEl.classList.add("hidden");
+      fuelHintEl.innerHTML = "";
+      return;
+    }
+    const cur = appState.settings.currencySymbol || "₹";
+    if (autoWaiver > 0) {
+      fuelHintEl.classList.remove("hidden");
+      if (isManual) {
+        fuelHintEl.innerHTML = `
+          <span>⛽ Difference (Stmt − Card Spend): <b>${cur}${autoWaiver.toFixed(2)}</b> (manual value set)</span>
+          <button type="button" id="resetExpenseFuelAutoBtn" class="px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold transition">Auto-fill ${cur}${autoWaiver.toFixed(2)}</button>
+        `;
+        const resetBtn = document.getElementById("resetExpenseFuelAutoBtn");
+        if (resetBtn && fuelEl) {
+          resetBtn.addEventListener("click", () => {
+            delete fuelEl.dataset.manualOverride;
+            fuelEl.value = autoWaiver.toFixed(2);
+            updateFuelHint(true, autoWaiver, false);
+          });
+        }
+      } else {
+        fuelHintEl.innerHTML = `<span>⛽ Auto-calculated Fuel Waiver: <b>${cur}${autoWaiver.toFixed(2)}</b> (Statement − Card Spend) • Editable</span>`;
+      }
+    } else {
+      fuelHintEl.classList.add("hidden");
+      fuelHintEl.innerHTML = "";
+    }
+  };
+
+  window._updateExpenseFuelAutoUI = (preserveManual = false) => {
     if (!slipEl || !stmtEl || !fuelEl) return;
     const slip = parseFloat(slipEl.value) || 0;
     const stmt = parseFloat(stmtEl.value) || 0;
     const cat = catEl ? catEl.value : '';
     const desc = descEl ? descEl.value : '';
-    const isFuel = (cat === 'Fuel') || /petrol|fuel|filling|fuels|sharma|misrod|kanta/i.test(desc || '');
-    if (isFuel && slip > 0 && stmt > slip && (!fuelEl.value || parseFloat(fuelEl.value) === 0)) {
-      fuelEl.value = (stmt - slip).toFixed(2);
+    const isFuel = ExpenseCalculator.isFuelTransaction(cat, desc);
+    const autoWaiver = ExpenseCalculator.calculateAutoFuelWaiver(slip, stmt, cat, desc);
+    const isManual = fuelEl.dataset.manualOverride === "true";
+
+    if (!preserveManual && !isManual) {
+      fuelEl.value = autoWaiver > 0 ? autoWaiver.toFixed(2) : '';
     }
+    updateFuelHint(isFuel, autoWaiver, fuelEl.dataset.manualOverride === "true");
   };
 
-  [slipEl, stmtEl, catEl, descEl].forEach(el => {
-    if (el) el.addEventListener("input", autoFillWaiver);
+  [slipEl, stmtEl, descEl].forEach(el => {
+    if (el) el.addEventListener("input", () => window._updateExpenseFuelAutoUI(false));
   });
+  if (catEl) {
+    catEl.addEventListener("change", () => window._updateExpenseFuelAutoUI(false));
+  }
+  if (fuelEl) {
+    fuelEl.addEventListener("input", () => {
+      if (fuelEl.value.trim() === "") {
+        delete fuelEl.dataset.manualOverride;
+      } else {
+        fuelEl.dataset.manualOverride = "true";
+      }
+      window._updateExpenseFuelAutoUI(true);
+    });
+  }
 
   form.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -2003,14 +2084,10 @@ function setupExpenseModal() {
     const category = document.getElementById("expenseCategoryInput").value;
     const remarks = document.getElementById("expenseRemarksInput").value;
 
-    const isFuel = (category === 'Fuel') || /petrol|fuel|filling|fuels|sharma|misrod|kanta/i.test(description || '');
+    const isFuel = ExpenseCalculator.isFuelTransaction(category, description);
     // If left blank (null) on a fuel transaction where statement exceeds slip, auto calculate waiver
     if (fuelWaiver === null) {
-      if (isFuel && slipAmount > 0 && statementAmount > slipAmount) {
-        fuelWaiver = parseFloat((statementAmount - slipAmount).toFixed(2));
-      } else {
-        fuelWaiver = 0;
-      }
+      fuelWaiver = ExpenseCalculator.calculateAutoFuelWaiver(slipAmount, statementAmount, category, description);
     }
 
     const payload = {
@@ -2055,7 +2132,24 @@ function editExpense(id) {
   document.getElementById("expenseDescInput").value = item.description;
   document.getElementById("expenseSlipInput").value = (parseFloat(item.slipAmount) || 0) > 0 ? item.slipAmount : '';
   document.getElementById("expenseStmtInput").value = (parseFloat(item.statementAmount) || 0) > 0 ? item.statementAmount : '';
-  document.getElementById("expenseFuelInput").value = (parseFloat(item.fuelWaiver) || 0) > 0 ? item.fuelWaiver : '';
+
+  const fuelEl = document.getElementById("expenseFuelInput");
+  const autoWaiver = ExpenseCalculator.calculateAutoFuelWaiver(item.slipAmount, item.statementAmount, item.category, item.description);
+  const storedFuel = parseFloat(item.fuelWaiver) || 0;
+  if (fuelEl) {
+    delete fuelEl.dataset.manualOverride;
+    if (storedFuel > 0) {
+      fuelEl.value = storedFuel;
+      if (autoWaiver > 0 && Math.abs(storedFuel - autoWaiver) >= 0.02) {
+        fuelEl.dataset.manualOverride = "true";
+      }
+    } else if (autoWaiver > 0) {
+      fuelEl.value = autoWaiver.toFixed(2);
+    } else {
+      fuelEl.value = '';
+    }
+  }
+
   document.getElementById("expenseRefundInput").value = (parseFloat(item.refundAmount) || 0) > 0 ? item.refundAmount : '';
   if (document.getElementById("expenseRefundTypeInput")) {
     document.getElementById("expenseRefundTypeInput").value = item.refundType || 'Card';
@@ -2064,6 +2158,10 @@ function editExpense(id) {
   document.getElementById("expenseTypeInput").value = item.paymentType || 'Card';
   document.getElementById("expenseCategoryInput").value = item.category || 'General';
   document.getElementById("expenseRemarksInput").value = item.remarks || '';
+
+  if (typeof window._updateExpenseFuelAutoUI === 'function') {
+    window._updateExpenseFuelAutoUI(true);
+  }
 
   const modal = document.getElementById("expenseModal");
   const card = document.getElementById("expenseModalCard");
@@ -2330,12 +2428,56 @@ function setupQuickStatementModal() {
           const curVal = parseFloat(stmtInput.value) || 0;
           if (curVal === 0 && (tx.slipAmount || 0) > 0) {
             stmtInput.value = tx.slipAmount.toFixed(2);
+            stmtInput.dispatchEvent(new Event("input", { bubbles: true }));
             count++;
           }
         }
       });
       showToast(`Auto-filled ${count} pending items in modal.`);
     });
+  }
+
+  // Live auto-calculate fuel waiver & effective amount inside Quick Statement Reconciler Modal
+  if (tbody) {
+    const handleQuickRowChange = (e) => {
+      const target = e.target;
+      const row = target.closest("tr[data-exp-id]");
+      if (!row) return;
+      const id = row.getAttribute("data-exp-id");
+      const item = appState.expenses.find(x => x.id === id);
+      if (!item) return;
+
+      const cur = appState.settings.currencySymbol || "₹";
+      const stmtInput = row.querySelector(".quick-stmt-input");
+      const fuelInput = row.querySelector(".quick-fuel-input");
+      const refInput = row.querySelector(".quick-ref-input");
+      const effCell = row.querySelector(".quick-effective-cell");
+
+      const stmtVal = parseFloat(stmtInput?.value) || 0;
+
+      if (target.classList.contains("quick-fuel-input") && fuelInput) {
+        if (fuelInput.value.trim() === "") {
+          delete fuelInput.dataset.manualOverride;
+        } else {
+          fuelInput.dataset.manualOverride = "true";
+        }
+      } else if (target.classList.contains("quick-stmt-input") && fuelInput && fuelInput.dataset.manualOverride !== "true") {
+        const autoFuel = ExpenseCalculator.calculateAutoFuelWaiver(item.slipAmount, stmtVal, item.category, item.description);
+        fuelInput.value = autoFuel > 0 ? autoFuel.toFixed(2) : '';
+      }
+
+      const fuelVal = parseFloat(fuelInput?.value) || 0;
+      const refVal = parseFloat(refInput?.value) || 0;
+      const eff = ExpenseCalculator.calculateEffectiveAmount({
+        ...item,
+        statementAmount: stmtVal,
+        fuelWaiver: fuelVal,
+        refundAmount: refVal
+      });
+      if (effCell) effCell.innerText = `${cur}${eff.toFixed(2)}`;
+    };
+    tbody.addEventListener("input", handleQuickRowChange);
+    tbody.addEventListener("change", handleQuickRowChange);
   }
 
   function renderQuickStatementTable() {
@@ -2356,15 +2498,25 @@ function setupQuickStatementModal() {
       const used = item.usedBy || 'Both';
       const p1 = appState.settings.person1 || "Kitkat";
       const p2 = appState.settings.person2 || "Rashu";
-      const stmtVal = (item.statementAmount && parseFloat(item.statementAmount) > 0) ? item.statementAmount : '';
-      const fuelVal = (item.fuelWaiver && parseFloat(item.fuelWaiver) > 0) ? item.fuelWaiver : '';
+      const slipNum = parseFloat(item.slipAmount) || 0;
+      const stmtNum = parseFloat(item.statementAmount) || 0;
+      const autoFuel = ExpenseCalculator.calculateAutoFuelWaiver(slipNum, stmtNum, item.category, item.description);
+      const storedFuel = parseFloat(item.fuelWaiver) || 0;
+      const initialFuel = storedFuel > 0 ? storedFuel : autoFuel;
+      const isManualFuel = storedFuel > 0 && autoFuel > 0 && Math.abs(storedFuel - autoFuel) >= 0.02;
+
+      const stmtVal = stmtNum > 0 ? item.statementAmount : '';
+      const fuelVal = initialFuel > 0 ? (storedFuel > 0 ? storedFuel : autoFuel.toFixed(2)) : '';
       const refVal = (item.refundAmount && parseFloat(item.refundAmount) > 0) ? item.refundAmount : '';
-      const slipPlaceholder = (item.slipAmount && parseFloat(item.slipAmount) > 0) ? parseFloat(item.slipAmount).toFixed(2) : '0.00';
+      const slipPlaceholder = slipNum > 0 ? slipNum.toFixed(2) : '0.00';
 
       return `
         <tr data-exp-id="${item.id}" class="hover:bg-slate-50/80 transition border-b border-slate-100">
           <td class="px-3 py-2 text-slate-500 whitespace-nowrap">${formatDisplayDate(item.date)}</td>
-          <td class="px-3 py-2 text-slate-900 font-semibold">${item.description}</td>
+          <td class="px-3 py-2 text-slate-900 font-semibold">
+            ${item.description}
+            ${ExpenseCalculator.isFuelTransaction(item) ? `<span class="ml-1 inline-block px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200">⛽ Fuel</span>` : ''}
+          </td>
           <td class="px-3 py-2 text-center">
             <select class="quick-usedby-select px-2 py-1 bg-white border border-slate-300 rounded-lg text-xs text-slate-800 font-medium focus:outline-none focus:border-sky-500">
               <option value="${p1}" ${used === p1 ? 'selected' : ''}>${p1}</option>
@@ -2372,17 +2524,17 @@ function setupQuickStatementModal() {
               <option value="Both" ${used === 'Both' ? 'selected' : ''}>Both</option>
             </select>
           </td>
-          <td class="px-3 py-2 text-right font-mono text-slate-700 font-medium">${cur}${(item.slipAmount || 0).toFixed(2)}</td>
+          <td class="px-3 py-2 text-right font-mono text-slate-700 font-medium">${cur}${slipNum.toFixed(2)}</td>
           <td class="px-3 py-2 text-center">
             <input type="text" inputmode="decimal" value="${stmtVal}" placeholder="${slipPlaceholder}" class="quick-stmt-input w-24 px-2 py-1 bg-white border border-slate-300 rounded-lg text-right text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:border-sky-500" autocomplete="off" />
           </td>
           <td class="px-3 py-2 text-center">
-            <input type="text" inputmode="decimal" value="${fuelVal}" placeholder="0.00" class="quick-fuel-input w-20 px-2 py-1 bg-white border border-slate-300 rounded-lg text-right text-xs font-mono font-semibold text-amber-600 focus:outline-none focus:border-sky-500" autocomplete="off" />
+            <input type="text" inputmode="decimal" ${isManualFuel ? 'data-manual-override="true"' : ''} value="${fuelVal}" placeholder="0.00" class="quick-fuel-input w-20 px-2 py-1 bg-white border border-slate-300 rounded-lg text-right text-xs font-mono font-semibold text-amber-600 focus:outline-none focus:border-sky-500" autocomplete="off" />
           </td>
           <td class="px-3 py-2 text-center">
             <input type="text" inputmode="decimal" value="${refVal}" placeholder="0.00" class="quick-ref-input w-20 px-2 py-1 bg-white border border-slate-300 rounded-lg text-right text-xs font-mono font-semibold text-teal-600 focus:outline-none focus:border-sky-500" autocomplete="off" />
           </td>
-          <td class="px-3 py-2 text-right font-mono font-bold text-sky-700">${cur}${eff.toFixed(2)}</td>
+          <td class="px-3 py-2 text-right font-mono font-bold text-sky-700 quick-effective-cell">${cur}${eff.toFixed(2)}</td>
         </tr>
       `;
     }).join("");
@@ -2394,20 +2546,24 @@ function setupQuickStatementModal() {
       let updatedCount = 0;
       rows.forEach(r => {
         const id = r.getAttribute("data-exp-id");
+        const tx = appState.expenses.find(x => x.id === id);
+        if (!tx) return;
+
         const usedByVal = r.querySelector(".quick-usedby-select")?.value || "Both";
         const stmtVal = parseFloat(r.querySelector(".quick-stmt-input")?.value) || 0;
-        const fuelVal = parseFloat(r.querySelector(".quick-fuel-input")?.value) || 0;
+        const fuelRaw = r.querySelector(".quick-fuel-input")?.value?.trim() || '';
+        let fuelVal = fuelRaw !== '' ? (parseFloat(fuelRaw) || 0) : 0;
+        if (fuelRaw === '') {
+          fuelVal = ExpenseCalculator.calculateAutoFuelWaiver(tx.slipAmount, stmtVal, tx.category, tx.description);
+        }
         const refVal = parseFloat(r.querySelector(".quick-ref-input")?.value) || 0;
 
-        const tx = appState.expenses.find(x => x.id === id);
-        if (tx) {
-          if (tx.usedBy !== usedByVal || tx.statementAmount !== stmtVal || tx.fuelWaiver !== fuelVal || tx.refundAmount !== refVal) {
-            tx.usedBy = usedByVal;
-            tx.statementAmount = stmtVal;
-            tx.fuelWaiver = fuelVal;
-            tx.refundAmount = refVal;
-            updatedCount++;
-          }
+        if (tx.usedBy !== usedByVal || tx.statementAmount !== stmtVal || tx.fuelWaiver !== fuelVal || tx.refundAmount !== refVal) {
+          tx.usedBy = usedByVal;
+          tx.statementAmount = stmtVal;
+          tx.fuelWaiver = fuelVal;
+          tx.refundAmount = refVal;
+          updatedCount++;
         }
       });
 
