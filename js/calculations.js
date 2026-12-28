@@ -86,6 +86,19 @@ const ExpenseCalculator = {
     };
   },
 
+  // Determine transfer direction for a payment entry
+  // 'p1_to_p2': Person 1 (Kitkat) paid Person 2 (Rashu)
+  // 'p2_to_p1': Person 2 (Rashu) returned excess/salary refund back to Person 1 (Kitkat)
+  // 'p2_self':  Person 2 (Rashu) logged her own share settlement
+  getPaymentDirection(p, person1 = "Kitkat", person2 = "Rashu") {
+    if (p && p.direction) {
+      return p.direction;
+    }
+    const who = (p && p.person ? p.person : "").trim().toLowerCase();
+    if (who === person1.toLowerCase()) return "p1_to_p2";
+    return "p2_self";
+  },
+
   // Calculate full month summary matching Excel cells O4:O23
   calculateMonthSummary(allExpenses, allPayments, currentMonth, settings = {}) {
     const person1 = settings.person1 || "Kitkat";
@@ -152,16 +165,23 @@ const ExpenseCalculator = {
     const person2TotalExpenseShare = person2CardShare + person2NonCardShare;
     const grandTotalEffective = cardEffectiveSpend + nonCardTotalSpend;
 
-    // Payments contributed
-    const person1Paid = monthPayments
-      .filter(p => (p.person || "").toLowerCase() === person1.toLowerCase())
+    // Payments contributed (supports two-way Kitkat -> Rashu payments & Rashu -> Kitkat returns)
+    const person1Given = monthPayments
+      .filter(p => this.getPaymentDirection(p, person1, person2) === "p1_to_p2")
       .reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
 
-    const person2Paid = monthPayments
-      .filter(p => (p.person || "").toLowerCase() === person2.toLowerCase())
+    const person2ReturnedToP1 = monthPayments
+      .filter(p => this.getPaymentDirection(p, person1, person2) === "p2_to_p1")
       .reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
 
-    const totalPaid = person1Paid + person2Paid;
+    const person2SelfPaid = monthPayments
+      .filter(p => this.getPaymentDirection(p, person1, person2) === "p2_self")
+      .reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
+
+    const person1Paid = this.roundCurrency(person1Given - person2ReturnedToP1);
+    const person2Paid = this.roundCurrency(person2SelfPaid);
+
+    const totalPaid = this.roundCurrency(person1Paid + person2Paid);
 
     // Next Month Balance (= Share - Payment)
     const person1Balance = person1TotalExpenseShare - person1Paid;
@@ -199,6 +219,9 @@ const ExpenseCalculator = {
       grandTotalEffective: grandTotalEffective,
 
       // Payments & Settlement
+      person1Given: this.roundCurrency(person1Given),
+      person2ReturnedToP1: this.roundCurrency(person2ReturnedToP1),
+      person2SelfPaid: this.roundCurrency(person2SelfPaid),
       person1Paid: person1Paid,
       person2Paid: person2Paid,
       totalPaid: totalPaid,
@@ -492,7 +515,10 @@ const ExpenseCalculator = {
       person1CombinedShare,
       person2CombinedShare,
 
-      // Paid / Advance
+      // Paid / Advance & Returns
+      person1Given: cardSummary.person1Given,
+      person2ReturnedToP1: cardSummary.person2ReturnedToP1,
+      person2SelfPaid: cardSummary.person2SelfPaid,
       person1Paid: cardSummary.person1Paid,
       person2Paid: cardSummary.person2Paid,
       totalPaid: cardSummary.totalPaid,
